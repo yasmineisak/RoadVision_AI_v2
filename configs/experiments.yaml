@@ -75,4 +75,4 @@ experiments:
     epochs: 50
     batch: 16
     lr0: 0.001
-    optional: false
+    optional: true
