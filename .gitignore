@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Data & large binaries (downloaded/generated via scripts or Colab)
+data/
+*.zip
+*.tar
+*.tar.gz
+*.pt
+*.pth
+*.onnx
+*.engine
+*.tflite
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.cache
+*.npy
+
+# Training runs & outputs
+runs/
+weights/
+wandb/
+results/error_analysis/
+results/predictions/
+results/videos/
+results/figures/
+!results/.gitkeep
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,75 @@
+# RoadVision AI v2 — Controlled Experiment Matrix
+# Rules:
+#   - Every model is evaluated by scripts/evaluate.py on the EXACT same GPU & locked splits.
+#   - Threshold calibration runs ONLY on the full val split, NEVER on any test split.
+#   - Kaggle Potholes is reported strictly in its own OOD column, never blended into Protocol Score.
+
+seed: 42
+
+# Official a-priori selection score on the locked multi-country test split:
+#   Score = mAP50_95 + 0.20 * Recall_D40_operational - 0.002 * max(0, Latency_ms_b1 - 50)
+protocol_score:
+  d40_recall_weight: 0.20
+  latency_budget_ms: 50.0
+  latency_penalty_per_ms: 0.002
+
+common_train:
+  optimizer: "AdamW"
+  lrf: 0.01
+  weight_decay: 0.0005
+  cos_lr: true
+  close_mosaic: 10
+  # Preserve vertical/horizontal crack semantics (D00 longitudinal vs D10 transverse)
+  degrees: 0.0
+  flipud: 0.0
+  fliplr: 0.5
+  hsv_h: 0.015
+  hsv_s: 0.7
+  hsv_v: 0.4
+  mosaic: 1.0
+  mixup: 0.05
+  patience: 15
+  seed: 42
+  deterministic: true
+
+experiments:
+  - id: "exp01_yolo11m_us_baseline"
+    description: "Single-country US-only baseline to quantify cross-country & D40 limitations"
+    family: "yolo"
+    weights: "yolo11m.pt"
+    data_yaml: "data_us_only.yaml"
+    imgsz: 640
+    epochs: 50
+    batch: 16
+    lr0: 0.001
+
+  - id: "exp02_yolo11m_multicountry"
+    description: "Data-centric upgrade: same YOLO11m on US+India+Japan with healthy negatives"
+    family: "yolo"
+    weights: "yolo11m.pt"
+    data_yaml: "data_multicountry.yaml"
+    imgsz: 640
+    epochs: 50
+    batch: 16
+    lr0: 0.001
+
+  - id: "exp03_rtdetr_l_multicountry"
+    description: "Fair Transformer vs CNN+C2PSA duel on identical multi-country splits"
+    family: "rtdetr"
+    weights: "rtdetr-l.pt"
+    data_yaml: "data_multicountry.yaml"
+    imgsz: 640
+    epochs: 50
+    batch: 8
+    lr0: 0.0001
+
+  - id: "exp04_yolo11m_960_ablation"
+    description: "Single-variable resolution ablation (960px vs 640px) on identical data"
+    family: "yolo"
+    weights: "yolo11m.pt"
+    data_yaml: "data_multicountry.yaml"
+    imgsz: 960
+    epochs: 50
+    batch: 8
+    lr0: 0.001
+    optional: true

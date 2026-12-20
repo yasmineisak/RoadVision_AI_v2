@@ -1,0 +1,44 @@
+# RoadVision AI v2 — Canonical Data Contract
+seed: 42
+
+dataset:
+  name: "RDD2022"
+  source_url: "https://doi.org/10.6084/m9.figshare.21431547"
+  figshare_zip_url: "https://ndownloader.figshare.com/files/38030910"
+  train_countries:
+    - "United_States"
+    - "India"
+    - "Japan"
+  # Strictly held out from train & val to measure zero-shot cross-country generalization
+  zero_shot_country: "Czech"
+  # Balanced cap per training country (0 = use all images). Keeps Colab Pro runs fast & balanced.
+  max_images_per_country: 3500
+  # Keep healthy/empty images (no D00/D10/D20/D40 annotations) to measure false-alarm rate
+  keep_negative_images: true
+  # Ratio ceiling for negative images per country (null = keep natural ratio)
+  max_negative_ratio: 0.25
+
+splits:
+  train: 0.70
+  val: 0.15
+  test: 0.15
+
+dedup:
+  exact_sha256: true
+  perceptual_dhash: true
+  dhash_hamming_threshold: 4
+
+# Official 4-class RDD2022 schema (other XML labels like D43/D44/D50/Repair are logged & excluded)
+classes:
+  0: "D00"  # Longitudinal Crack
+  1: "D10"  # Transverse Crack
+  2: "D20"  # Alligator Crack
+  3: "D40"  # Pothole
+
+# Out-of-distribution stress test ONLY — NEVER mixed into train or val
+ood_pothole_dataset:
+  name: "Kaggle Pothole Detection (andrewmvd/pothole-detection)"
+  kaggle_handle: "andrewmvd/pothole-detection"
+  test_fraction: 0.15
+  seed: 42
+  role: "ood_stress_test_only"

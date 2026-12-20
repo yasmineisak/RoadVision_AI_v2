@@ -1,0 +1,70 @@
+# RoadVision AI v2
+
+Clean, reproducible, multi-country road damage detection (`D00`, `D10`, `D20`, `D40`), zero-shot cross-country generalization benchmarking, and **ByteTrack** dashcam video inspection.
+
+Built to replace `v1` with **zero pseudo-label corruption**, **zero silent multi-model fusion**, **zero fake metrics**, and a **single source of truth (`results/metrics.json`)**.
+
+## Key Upgrades Over v1
+
+- **Multi-country RDD2022** (`United_States`, `India`, `Japan`) with **healthy negative road images** preserved (measuring true false-alarm rate `FP/image`).
+- **Strict zero-shot generalization**: `Czech` is 100% held out from train and validation.
+- **Leakage-free splitting**: real XML image dimensions, SHA-256 + 64-bit `dHash` Union-Find grouping so near-duplicates never cross `train/val/test`.
+- **Isolated OOD stress test**: Kaggle Pothole Detection (`andrewmvd/pothole-detection`) is evaluated strictly separately—never mixed into training or validation.
+- **Fair single-GPU evaluation**: `scripts/evaluate.py` runs all models on the exact same GPU, calibrates per-class F1 thresholds on the **full `val` split**, reports **operational confusion matrices** (never `conf=0.001`!), and computes `batch=1` median/p95 latency + VRAM.
+- **Honest error analysis**: `scripts/error_analysis.py` programmatically extracts real worst FN, FP, and class confusions as GT-vs-Pred cards.
+- **Dashcam Video Mode**: `ByteTrack` deduplication logs each road defect **once** with best-frame crop thumbnails, lane zone, and optional (explicitly flagged if simulated) GPS map overlay.
+
+## Project Structure
+
+```text
+RoadVision_AI_v2/
+├── configs/
+│   ├── data.yaml                          # Data contract & splits
+│   └── experiments.yaml                   # Controlled 4-run experiment matrix
+├── src/roadvision/
+│   ├── taxonomy.py                        # Single source of truth for D00/D10/D20/D40
+│   ├── contracts.py                       # Frozen dataclasses & exceptions
+│   ├── io_utils.py                        # Unicode-safe I/O, union-mask area, visualization
+│   ├── data_prep.py                       # VOC parser, SHA-256/dHash dedup, group-stratified split
+│   ├── metrics.py                         # IoU, threshold calibration, real confusion matrix, FP stats
+│   ├── detector.py                        # Single-model detector (strict class validation)
+│   └── video.py                           # ByteTrack video inspection & track deduplication
+├── scripts/
+│   ├── prepare_rdd2022.py                 # Multi-country RDD2022 builder + manifests + YAMLs
+│   ├── prepare_ood_potholes.py            # Isolated OOD Kaggle pothole stress test builder
+│   ├── evaluate.py                        # Canonical single-GPU evaluator -> results/metrics.json
+│   ├── error_analysis.py                  # Automated real GT-vs-Pred error gallery
+│   ├── export_onnx.py                     # ONNX export + CPU latency comparison
+│   └── predict.py                         # CLI for image, folder, or video inspection
+├── notebooks/
+│   └── RoadVision_v2_Colab_Pro.ipynb      # End-to-end Colab Pro training + evaluation runner
+├── app/streamlit_app.py                   # 4-tab Streamlit UI (Image A/B, Video, Benchmarks, Errors)
+└── tests/                                 # Real pytest unit tests
+```
+
+## Quick Start
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate      # Linux/macOS: source .venv/bin/activate
+pip install -e ".[dev,export]"
+pytest
+```
+
+### Run on Colab Pro
+1. Push this repo to GitHub (or zip it to `MyDrive/RoadVision_AI_v2/RoadVision_AI_v2.zip`).
+2. Open `notebooks/RoadVision_v2_Colab_Pro.ipynb` in Colab Pro (L4 or A100).
+3. Run all cells — outputs one `RoadVision_v2_Deliverables.zip` containing trained `weights/`, `results/metrics.json`, `results/dataset_manifest.json`, and `results/error_analysis/`.
+4. Unzip into your local `RoadVision_AI_v2/` folder.
+
+### Launch Local UI & CLI
+
+```bash
+streamlit run app/streamlit_app.py
+
+# Single image or folder
+python scripts/predict.py -i path/to/road.jpg -w weights/exp02_yolo11m_multicountry.pt --save-json
+
+# Dashcam video with ByteTrack deduplication
+python scripts/predict.py -i path/to/dashcam.mp4 -w weights/exp02_yolo11m_multicountry.pt --stride 2 --min-frames 2
+```
