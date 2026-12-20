@@ -22,7 +22,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
           pip install -e ".[dev]" --no-deps
-          pip install ultralytics numpy pandas opencv-python-headless pillow pyyaml tqdm psutil matplotlib altair pytest
+          pip install ultralytics numpy pandas opencv-python-headless pillow pyyaml tqdm psutil matplotlib fastapi uvicorn python-multipart httpx pytest
 
       - name: Run unit tests
         run: pytest -v

@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RoadVision — Road Inspection</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 19L9 5" />
+          <path d="M20 19L15 5" />
+          <path d="M12 6v2" />
+          <path d="M12 11v2" />
+          <path d="M12 16v3" />
+        </svg>
+      </span>
+      <span class="brand-name">RoadVision</span>
+    </div>
+
+    <nav class="mode-switch" role="tablist" aria-label="Inspection mode">
+      <button type="button" class="mode-btn is-active" data-mode="photo" role="tab" aria-selected="true">Photo</button>
+      <button type="button" class="mode-btn" data-mode="video" role="tab" aria-selected="false">Video</button>
+    </nav>
+
+    <div class="settings-wrap">
+      <button type="button" id="settingsToggle" class="icon-btn" aria-expanded="false" aria-controls="settingsPanel" title="Inspection settings">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 .99 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51.99z" />
+        </svg>
+        <span>Settings</span>
+      </button>
+      <div id="settingsPanel" class="settings-popover" hidden>
+        <div class="field">
+          <label for="modelSelect">Model</label>
+          <select id="modelSelect"></select>
+        </div>
+        <div class="field">
+          <span class="field-label">Sensitivity</span>
+          <div class="seg-group" id="sensitivityGroup" role="radiogroup" aria-label="Detection sensitivity">
+            <button type="button" class="seg-btn" data-value="precise" role="radio" aria-checked="false">Precise</button>
+            <button type="button" class="seg-btn is-active" data-value="balanced" role="radio" aria-checked="true">Balanced</button>
+            <button type="button" class="seg-btn" data-value="sensitive" role="radio" aria-checked="false">Sensitive</button>
+          </div>
+          <p class="field-hint">Balanced uses thresholds calibrated on validation roads. Precise reduces false alarms; Sensitive catches fainter cracks.</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="noticeBanner" class="notice" hidden role="alert"></div>
+
+    <!-- PHOTO VIEW -->
+    <section id="photoView" class="view">
+      <div id="photoEmpty" class="drop-stage">
+        <div class="drop-copy">
+          <h1>Inspect a road photo</h1>
+          <p>Drop a street or dashcam image to spot potholes and cracks, assess severity, and download a clean report.</p>
+        </div>
+        <label class="dropzone" id="photoDropzone" for="photoInput">
+          <input id="photoInput" type="file" accept=".jpg,.jpeg,.png,.webp,.bmp" hidden />
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <span class="dz-title">Choose a photo or drag it here</span>
+          <span class="dz-meta">JPG, PNG, or WebP · up to 25 MB</span>
+        </label>
+      </div>
+
+      <div id="photoLoading" class="loading-stage" hidden>
+        <div class="loading-bar"><span></span></div>
+        <p id="photoLoadingText">Analyzing road surface…</p>
+      </div>
+
+      <div id="photoResult" class="workspace" hidden>
+        <div class="media-pane">
+          <div class="pane-toolbar">
+            <div class="seg-group" id="viewModeGroup" role="group" aria-label="Image view">
+              <button type="button" class="seg-btn is-active" data-view="overlay">Detections</button>
+              <button type="button" class="seg-btn" data-view="compare">Compare</button>
+              <button type="button" class="seg-btn" data-view="original">Original</button>
+            </div>
+            <button type="button" id="photoResetBtn" class="ghost-btn">Inspect another</button>
+          </div>
+
+          <div class="canvas-frame" id="canvasFrame">
+            <img id="resultImg" alt="Uploaded road photo" draggable="false" />
+            <div class="overlay-layer" id="overlayLayer">
+              <svg id="boxSvg" xmlns="http://www.w3.org/2000/svg"></svg>
+            </div>
+            <input id="compareSlider" type="range" min="0" max="100" value="50" aria-label="Before and after comparison slider" hidden />
+            <div id="compareHandle" class="compare-handle" hidden aria-hidden="true">
+              <span></span>
+            </div>
+          </div>
+
+          <div class="canvas-meta">
+            <span id="photoFileName">—</span>
+            <span id="photoModelMeta">—</span>
+          </div>
+        </div>
+
+        <aside class="side-pane">
+          <div id="photoVerdict" class="verdict"></div>
+
+          <div class="metrics-strip">
+            <div class="stat">
+              <span class="stat-label">Health</span>
+              <span class="stat-val" id="statHealth">—</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Defects</span>
+              <span class="stat-val" id="statCount">—</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Area</span>
+              <span class="stat-val" id="statArea">—</span>
+            </div>
+          </div>
+
+          <div class="findings-head">
+            <h2>Findings</h2>
+            <span class="muted" id="statSpeed">—</span>
+          </div>
+          <div id="findingsList" class="findings-list"></div>
+
+          <div class="export-row">
+            <button type="button" class="primary-btn" id="dlPhotoHtml">Download report</button>
+            <button type="button" class="secondary-btn" id="dlPhotoCsv">CSV</button>
+            <button type="button" class="secondary-btn" id="dlPhotoJson">JSON</button>
+          </div>
+          <p class="disclaimer">Health score is a visual priority heuristic based on detected damage, not a certified ASTM D6433 PCI rating.</p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- VIDEO VIEW -->
+    <section id="videoView" class="view" hidden>
+      <div id="videoEmpty" class="drop-stage">
+        <div class="drop-copy">
+          <h1>Inspect a dashcam video</h1>
+          <p>Tracks each defect across frames so the same pothole is counted once, with its clearest snapshot.</p>
+        </div>
+        <label class="dropzone" id="videoDropzone" for="videoInput">
+          <input id="videoInput" type="file" accept=".mp4,.avi,.mov,.mkv,.webm" hidden />
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="23 7 16 12 23 17 23 7" />
+            <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+          </svg>
+          <span class="dz-title" id="videoDropTitle">Choose a video or drag it here</span>
+          <span class="dz-meta">MP4, MOV, AVI, or MKV · up to 250 MB</span>
+        </label>
+
+        <div id="videoStartBar" class="video-start-bar" hidden>
+          <label class="gps-pick" for="gpsInput">
+            <input id="gpsInput" type="file" accept=".csv,.gpx" hidden />
+            <span id="gpsLabel">Optional: add GPS (.csv / .gpx)</span>
+          </label>
+          <button type="button" id="analyzeVideoBtn" class="primary-btn">Analyze video</button>
+        </div>
+      </div>
+
+      <div id="videoLoading" class="loading-stage" hidden>
+        <div class="loading-bar"><span></span></div>
+        <p id="videoLoadingText">Tracking damages across frames… this may take a minute on CPU.</p>
+      </div>
+
+      <div id="videoResult" class="workspace video-workspace" hidden>
+        <div class="media-pane">
+          <div class="pane-toolbar">
+            <span class="muted" id="videoMetaLine">—</span>
+            <button type="button" id="videoResetBtn" class="ghost-btn">Inspect another</button>
+          </div>
+          <div class="video-frame">
+            <video id="resultVideo" controls playsinline></video>
+          </div>
+        </div>
+
+        <aside class="side-pane">
+          <div id="videoVerdict" class="verdict"></div>
+
+          <div class="metrics-strip">
+            <div class="stat">
+              <span class="stat-label">Unique defects</span>
+              <span class="stat-val" id="vidUnique">—</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Deduplicated from</span>
+              <span class="stat-val" id="vidRaw">—</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Frames</span>
+              <span class="stat-val" id="vidFrames">—</span>
+            </div>
+          </div>
+
+          <div class="findings-head">
+            <h2>Tracked defects</h2>
+            <span class="muted">Click to jump</span>
+          </div>
+          <div id="videoDefectList" class="defect-cards"></div>
+
+          <div class="export-row">
+            <a class="primary-btn link-btn" id="dlVidHtml" href="#" download>Download report</a>
+            <a class="secondary-btn link-btn" id="dlVidCsv" href="#" download>CSV</a>
+            <a class="secondary-btn link-btn" id="dlVidJson" href="#" download>JSON</a>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

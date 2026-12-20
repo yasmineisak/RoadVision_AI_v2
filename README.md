@@ -38,7 +38,9 @@ RoadVision_AI_v2/
 │   └── predict.py                         # CLI for image, folder, or video inspection
 ├── notebooks/
 │   └── RoadVision_v2_Colab_Pro.ipynb      # End-to-end Colab Pro training + evaluation runner
-├── app/streamlit_app.py                   # 4-tab Streamlit UI (Image A/B, Video, Benchmarks, Errors)
+├── app/
+│   ├── server.py                          # Minimal FastAPI backend
+│   └── static/                            # Clean HTML/CSS/JS Photo + Video UI
 └── tests/                                 # Real pytest unit tests
 ```
 
@@ -57,10 +59,11 @@ pytest
 3. Run all cells — outputs one `RoadVision_v2_Deliverables.zip` containing trained `weights/`, `results/metrics.json`, `results/dataset_manifest.json`, and `results/error_analysis/`.
 4. Unzip into your local `RoadVision_AI_v2/` folder.
 
-### Launch Local UI & CLI
+### Launch Local Web App & CLI
 
 ```bash
-streamlit run app/streamlit_app.py
+python app/server.py
+# Open http://127.0.0.1:8000
 
 # Single image or folder
 python scripts/predict.py -i path/to/road.jpg -w weights/exp02_yolo11m_multicountry.pt --save-json
