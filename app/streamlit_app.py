@@ -8,6 +8,8 @@ Four focused tabs driven strictly by real model outputs & results/metrics.json:
   4. Error Analysis    — Auto-generated GT-vs-Pred cards from locked test set
 """
 
+from collections import Counter
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -23,7 +25,13 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from roadvision.detector import RoadDamageDetector
+from roadvision.gps import GPSTrackError, parse_gps_file
 from roadvision.io_utils import coerce_to_bgr
+from roadvision.reporting import (
+    build_video_html_report,
+    image_result_to_csv,
+    video_summary_to_csv,
+)
 from roadvision.taxonomy import CLASS_CODES, CLASSES
 from roadvision.video import inspect_video
 
@@ -142,26 +150,56 @@ def main() -> None:
         if primary_path is None:
             st.info("Place trained `.pt` weights inside `weights/` to run live inference.")
         elif uploaded is not None:
+            img_bytes = uploaded.getvalue()
+            img_hash = hashlib.sha256(img_bytes).hexdigest()[:16]
             img = Image.open(uploaded).convert("RGB")
             bgr, _ = coerce_to_bgr(img)
             det_a = load_detector(str(primary_path), imgsz, primary_path.stat().st_mtime)
-            ann_a, res_a = det_a.predict(
-                bgr,
-                class_thresholds=thresholds,
-                iou=iou_thr,
-                imgsz=imgsz,
-                tta=tta,
+            key_a = (
+                img_hash,
+                str(primary_path),
+                primary_path.stat().st_mtime,
+                imgsz,
+                round(iou_thr, 3),
+                bool(tta),
+                tuple(sorted(thresholds.items())),
             )
-
-            if compare_path is not None:
-                det_b = load_detector(str(compare_path), imgsz, compare_path.stat().st_mtime)
-                ann_b, res_b = det_b.predict(
+            if st.session_state.get("cache_key_a") != key_a:
+                ann_a, res_a = det_a.predict(
                     bgr,
                     class_thresholds=thresholds,
                     iou=iou_thr,
                     imgsz=imgsz,
                     tta=tta,
                 )
+                st.session_state["cache_key_a"] = key_a
+                st.session_state["cache_val_a"] = (ann_a, res_a)
+            else:
+                ann_a, res_a = st.session_state["cache_val_a"]
+
+            if compare_path is not None:
+                det_b = load_detector(str(compare_path), imgsz, compare_path.stat().st_mtime)
+                key_b = (
+                    img_hash,
+                    str(compare_path),
+                    compare_path.stat().st_mtime,
+                    imgsz,
+                    round(iou_thr, 3),
+                    bool(tta),
+                    tuple(sorted(thresholds.items())),
+                )
+                if st.session_state.get("cache_key_b") != key_b:
+                    ann_b, res_b = det_b.predict(
+                        bgr,
+                        class_thresholds=thresholds,
+                        iou=iou_thr,
+                        imgsz=imgsz,
+                        tta=tta,
+                    )
+                    st.session_state["cache_key_b"] = key_b
+                    st.session_state["cache_val_b"] = (ann_b, res_b)
+                else:
+                    ann_b, res_b = st.session_state["cache_val_b"]
                 c1, c2 = st.columns(2)
                 with c1:
                     st.subheader(f"A: {res_a.model_name}")
@@ -194,6 +232,8 @@ def main() -> None:
                 st.caption("*Heuristic visual prioritization index (100 = cleanest), NOT a certified ASTM D6433 PCI rating.")
 
             if res_a.detections:
+                urg = Counter(CLASSES[d.class_id].urgency_label for d in res_a.detections)
+                st.caption("Priority breakdown: " + " · ".join(f"**{k}**: {v}" for k, v in sorted(urg.items())))
                 rows = [
                     {
                         "Class": d.class_code,
@@ -206,11 +246,18 @@ def main() -> None:
                     for d in res_a.detections
                 ]
                 st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
-                st.download_button(
+                dl1, dl2 = st.columns(2)
+                dl1.download_button(
                     "Download JSON report",
                     data=res_a.to_json(),
                     file_name=f"{Path(uploaded.name).stem}_report.json",
                     mime="application/json",
+                )
+                dl2.download_button(
+                    "Download CSV table",
+                    data=image_result_to_csv(res_a),
+                    file_name=f"{Path(uploaded.name).stem}_detections.csv",
+                    mime="text/csv",
                 )
         else:
             st.info("Upload a dashcam or road photo above to inspect it.")
@@ -222,16 +269,33 @@ def main() -> None:
             "logged **once** with its highest-confidence crop."
         )
         vid_file = st.file_uploader("Upload a short dashcam video", type=["mp4", "avi", "mov", "mkv"])
+        gps_file = st.file_uploader("Optional real GPS track (.csv or .gpx)", type=["csv", "gpx"])
         vc1, vc2, vc3, vc4 = st.columns(4)
         stride = vc1.number_input("Frame stride", min_value=1, max_value=10, value=2)
         min_frames = vc2.number_input("Min frames per track", min_value=1, max_value=10, value=2)
         max_frames = vc3.number_input("Max frames (0 = all)", min_value=0, max_value=1000, value=180)
-        sim_gps = vc4.checkbox("Demo route map (simulated GPS)", value=False)
+        sim_gps = vc4.checkbox("Demo route map (simulated GPS)", value=False, disabled=(gps_file is not None))
 
         if primary_path is not None and vid_file is not None and st.button("Run ByteTrack Video Inspection", type="primary"):
             tmp_dir = Path(tempfile.mkdtemp(prefix="roadvision_vid_"))
             in_vid = tmp_dir / vid_file.name
             in_vid.write_bytes(vid_file.getvalue())
+
+            gps_points = None
+            gps_is_sim = False
+            if gps_file is not None:
+                gps_path = tmp_dir / gps_file.name
+                gps_path.write_bytes(gps_file.getvalue())
+                try:
+                    gps_points = parse_gps_file(gps_path)
+                    gps_is_sim = False
+                except GPSTrackError as exc:
+                    st.error(f"Invalid GPS file: {exc}")
+                    st.stop()
+            elif sim_gps:
+                gps_points = DEMO_ROUTE_WAYPOINTS
+                gps_is_sim = True
+
             det = load_detector(str(primary_path), imgsz, primary_path.stat().st_mtime)
             bar = st.progress(0.0, text="Tracking damages across frames...")
             summary = inspect_video(
@@ -242,8 +306,8 @@ def main() -> None:
                 frame_stride=int(stride),
                 min_frames_seen=int(min_frames),
                 max_frames=int(max_frames),
-                gps_points=DEMO_ROUTE_WAYPOINTS if sim_gps else None,
-                gps_is_simulated=sim_gps,
+                gps_points=gps_points,
+                gps_is_simulated=gps_is_sim,
                 progress_cb=lambda cur, tot: bar.progress(cur / float(max(1, tot))),
             )
             bar.empty()
@@ -286,7 +350,13 @@ def main() -> None:
                             )
 
                 if any(d.latitude is not None for d in summary.unique_defects):
-                    st.subheader("Defect map (SIMULATED demo GPS track)")
+                    is_sim_flag = any(d.gps_is_simulated for d in summary.unique_defects)
+                    label = (
+                        "Defect map (SIMULATED demo GPS track)"
+                        if is_sim_flag
+                        else "Defect map (Uploaded REAL GPS track)"
+                    )
+                    st.subheader(label)
                     map_df = pd.DataFrame([
                         {"lat": d.latitude, "lon": d.longitude}
                         for d in summary.unique_defects
@@ -294,11 +364,24 @@ def main() -> None:
                     ])
                     st.map(map_df)
 
-            st.download_button(
-                "Download deduplicated video report (JSON)",
+            vdl1, vdl2, vdl3 = st.columns(3)
+            vdl1.download_button(
+                "Download JSON report",
                 data=summary.to_json(),
                 file_name=f"{Path(summary.video_name).stem}_video_report.json",
                 mime="application/json",
+            )
+            vdl2.download_button(
+                "Download CSV log",
+                data=video_summary_to_csv(summary),
+                file_name=f"{Path(summary.video_name).stem}_unique_defects.csv",
+                mime="text/csv",
+            )
+            vdl3.download_button(
+                "Download printable HTML report",
+                data=build_video_html_report(summary),
+                file_name=f"{Path(summary.video_name).stem}_inspection_report.html",
+                mime="text/html",
             )
 
     # ------------------------------------------------------------------ TAB 3

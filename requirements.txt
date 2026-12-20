@@ -11,6 +11,7 @@ psutil>=5.9.0
 matplotlib>=3.7.0
 streamlit>=1.38.0
 altair>=5.0.0
+imageio-ffmpeg>=0.5.1
 pytest>=8.0.0
 onnx>=1.16.0
 onnxruntime>=1.18.0

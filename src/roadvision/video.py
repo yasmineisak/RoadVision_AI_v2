@@ -3,6 +3,8 @@
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
+import shutil
+import subprocess
 import time
 from typing import Callable, Dict, List, Mapping, Optional, Tuple
 
@@ -165,6 +167,49 @@ def interpolate_gps(waypoints: List[Tuple[float, float]], frac: float) -> Tuple[
     return round(lat, 6), round(lon, 6)
 
 
+def transcode_to_h264(src_mp4: Path) -> Path:
+    """
+    Re-encode OpenCV mp4v output into browser-compatible H.264 (yuv420p) when ffmpeg
+    (system PATH or optional imageio-ffmpeg wheel) is available. Falls back cleanly.
+    """
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if ffmpeg_bin is None:
+        try:
+            import imageio_ffmpeg  # type: ignore
+
+            ffmpeg_bin = imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:
+            return src_mp4
+
+    dst = src_mp4.with_name(f"{src_mp4.stem}_h264.mp4")
+    cmd = [
+        ffmpeg_bin,
+        "-y",
+        "-i",
+        str(src_mp4),
+        "-vcodec",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart",
+        "-crf",
+        "23",
+        "-preset",
+        "veryfast",
+        "-an",
+        str(dst),
+    ]
+    try:
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if dst.exists() and dst.stat().st_size > 0:
+            src_mp4.unlink(missing_ok=True)
+            dst.replace(src_mp4)
+    except (subprocess.SubprocessError, OSError):
+        dst.unlink(missing_ok=True)
+    return src_mp4
+
+
 def inspect_video(
     detector: RoadDamageDetector,
     video_path: Path,
@@ -279,6 +324,8 @@ def inspect_video(
     finally:
         cap.release()
         writer.release()
+
+    out_video_path = transcode_to_h264(out_video_path)
 
     defects, unique_counts = aggregator.finalize(
         crops_dir=crops_dir,

@@ -67,4 +67,11 @@ python scripts/predict.py -i path/to/road.jpg -w weights/exp02_yolo11m_multicoun
 
 # Dashcam video with ByteTrack deduplication
 python scripts/predict.py -i path/to/dashcam.mp4 -w weights/exp02_yolo11m_multicountry.pt --stride 2 --min-frames 2
+
+# Auto-generate RESULTS.md + publication figures from results/metrics.json
+python scripts/generate_report.py
 ```
+
+### Continuous Integration
+GitHub Actions (`.github/workflows/ci.yml`) runs `pytest` on every push to `main`.
+
