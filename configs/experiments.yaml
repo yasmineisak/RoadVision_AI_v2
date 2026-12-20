@@ -29,6 +29,9 @@ common_train:
   mosaic: 1.0
   mixup: 0.05
   patience: 15
+  workers: 8
+  amp: true
+  cache: false
   seed: 42
   deterministic: true
 
@@ -40,7 +43,7 @@ experiments:
     data_yaml: "data_us_only.yaml"
     imgsz: 640
     epochs: 50
-    batch: 16
+    batch: 32
     lr0: 0.001
 
   - id: "exp02_yolo11m_multicountry"
@@ -50,7 +53,7 @@ experiments:
     data_yaml: "data_multicountry.yaml"
     imgsz: 640
     epochs: 50
-    batch: 16
+    batch: 32
     lr0: 0.001
 
   - id: "exp03_rtdetr_l_multicountry"
@@ -60,7 +63,7 @@ experiments:
     data_yaml: "data_multicountry.yaml"
     imgsz: 640
     epochs: 50
-    batch: 8
+    batch: 16
     lr0: 0.0001
 
   - id: "exp04_yolo11m_960_ablation"
@@ -70,6 +73,6 @@ experiments:
     data_yaml: "data_multicountry.yaml"
     imgsz: 960
     epochs: 50
-    batch: 8
+    batch: 16
     lr0: 0.001
-    optional: true
+    optional: false
