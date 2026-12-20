@@ -24,6 +24,7 @@
     <nav class="mode-switch" role="tablist" aria-label="Inspection mode">
       <button type="button" class="mode-btn is-active" data-mode="photo" role="tab" aria-selected="true">Photo</button>
       <button type="button" class="mode-btn" data-mode="video" role="tab" aria-selected="false">Video</button>
+      <button type="button" class="mode-btn" data-mode="guide" role="tab" aria-selected="false">Guide</button>
     </nav>
 
     <div class="settings-wrap">
@@ -213,6 +214,105 @@
             <a class="secondary-btn link-btn" id="dlVidJson" href="#" download>JSON</a>
           </div>
         </aside>
+      </div>
+    </section>
+    <!-- GUIDE / CATALOG VIEW -->
+    <section id="guideView" class="view" hidden>
+      <div class="guide-head">
+        <h1>Road damage guide</h1>
+        <p>The four road defects RoadVision detects, ordered from most urgent to preventive maintenance. Click any example to test it live.</p>
+      </div>
+
+      <div class="catalog-grid">
+        <article class="catalog-card">
+          <img src="/static/samples/thumb_d40.jpg" alt="Close-up example of a pothole cavity in asphalt" />
+          <div class="catalog-body">
+            <div class="catalog-top">
+              <div class="catalog-title">
+                <span class="dot" style="background: var(--d40)"></span>
+                <h2>Pothole</h2>
+                <span class="finding-code">D40</span>
+              </div>
+              <span class="pill is-critical">Urgent · &lt; 48 h</span>
+            </div>
+            <p class="catalog-desc">An open cavity or deep hole where the asphalt surface has broken away.</p>
+            <dl class="catalog-meta">
+              <div><dt>Risk</dt><dd>Tire blowout, rim or suspension damage, sudden swerving.</dd></div>
+              <div><dt>Fix</dt><dd>Cold-mix or hot asphalt patch right away.</dd></div>
+            </dl>
+            <button type="button" class="secondary-btn try-sample-btn" data-sample="d40" data-filename="example_pothole_d40.jpg">Try on this photo →</button>
+          </div>
+        </article>
+
+        <article class="catalog-card">
+          <img src="/static/samples/thumb_d20.jpg" alt="Example of interconnected alligator cracks across a lane" />
+          <div class="catalog-body">
+            <div class="catalog-top">
+              <div class="catalog-title">
+                <span class="dot" style="background: var(--d20)"></span>
+                <h2>Alligator Crack</h2>
+                <span class="finding-code">D20</span>
+              </div>
+              <span class="pill is-warning">Medium · &lt; 3 mo</span>
+            </div>
+            <p class="catalog-desc">A web of interconnected cracks resembling reptile scales, usually under wheel tracks.</p>
+            <dl class="catalog-meta">
+              <div><dt>Risk</dt><dd>Signals fatigue of the base layer; often turns into potholes.</dd></div>
+              <div><dt>Fix</dt><dd>Inspect sub-base, mill, and resurface the section.</dd></div>
+            </dl>
+            <button type="button" class="secondary-btn try-sample-btn" data-sample="d20" data-filename="example_alligator_d20.jpg">Try on this photo →</button>
+          </div>
+        </article>
+
+        <article class="catalog-card">
+          <img src="/static/samples/thumb_d10.jpg" alt="Example of a transverse crack crossing the road horizontally" />
+          <div class="catalog-body">
+            <div class="catalog-top">
+              <div class="catalog-title">
+                <span class="dot" style="background: var(--d10)"></span>
+                <h2>Transverse Crack</h2>
+                <span class="finding-code">D10</span>
+              </div>
+              <span class="pill is-minor">Preventive · &lt; 6 mo</span>
+            </div>
+            <p class="catalog-desc">A crack cutting across the lane, roughly perpendicular to the direction of traffic.</p>
+            <dl class="catalog-meta">
+              <div><dt>Risk</dt><dd>Lets water enter and widen during freeze–thaw cycles.</dd></div>
+              <div><dt>Fix</dt><dd>Clean and seal with hot-pour crack filler.</dd></div>
+            </dl>
+            <button type="button" class="secondary-btn try-sample-btn" data-sample="d10" data-filename="example_transverse_d10.jpg">Try on this photo →</button>
+          </div>
+        </article>
+
+        <article class="catalog-card">
+          <img src="/static/samples/thumb_d00.jpg" alt="Example of a longitudinal crack running parallel to traffic" />
+          <div class="catalog-body">
+            <div class="catalog-top">
+              <div class="catalog-title">
+                <span class="dot" style="background: var(--d00)"></span>
+                <h2>Longitudinal Crack</h2>
+                <span class="finding-code">D00</span>
+              </div>
+              <span class="pill is-clear">Preventive · &lt; 6 mo</span>
+            </div>
+            <p class="catalog-desc">A crack running parallel to the road centerline or lane markings.</p>
+            <dl class="catalog-meta">
+              <div><dt>Risk</dt><dd>Early surface wear; spreads if rainwater penetrates.</dd></div>
+              <div><dt>Fix</dt><dd>Seal the seam before traffic widens the gap.</dd></div>
+            </dl>
+            <button type="button" class="secondary-btn try-sample-btn" data-sample="d00" data-filename="example_longitudinal_d00.jpg">Try on this photo →</button>
+          </div>
+        </article>
+      </div>
+
+      <div class="legend-bar">
+        <span class="legend-label">Health score guide</span>
+        <div class="legend-pills">
+          <span class="pill is-clear">80–100 · Clear</span>
+          <span class="pill is-minor">50–79 · Minor wear</span>
+          <span class="pill is-warning">25–49 · Attention</span>
+          <span class="pill is-critical">0–24 · Critical</span>
+        </div>
       </div>
     </section>
   </main>

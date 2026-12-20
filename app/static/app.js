@@ -75,18 +75,39 @@
     }
   }
 
-  // ---- Mode switch (Photo / Video) ----
+  // ---- Mode switch (Photo / Video / Guide) ----
+  function switchMode(mode) {
+    state.mode = mode;
+    showNotice("");
+    document.querySelectorAll(".mode-btn").forEach((b) => {
+      const active = b.dataset.mode === mode;
+      b.classList.toggle("is-active", active);
+      b.setAttribute("aria-selected", String(active));
+    });
+    el("photoView").hidden = mode !== "photo";
+    el("videoView").hidden = mode !== "video";
+    el("guideView").hidden = mode !== "guide";
+  }
+
   document.querySelectorAll(".mode-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.mode = btn.dataset.mode;
-      showNotice("");
-      document.querySelectorAll(".mode-btn").forEach((b) => {
-        const active = b === btn;
-        b.classList.toggle("is-active", active);
-        b.setAttribute("aria-selected", String(active));
-      });
-      el("photoView").hidden = state.mode !== "photo";
-      el("videoView").hidden = state.mode !== "video";
+    btn.addEventListener("click", () => switchMode(btn.dataset.mode));
+  });
+
+  // ---- Catalog "Try on this photo" buttons ----
+  document.querySelectorAll(".try-sample-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const key = btn.dataset.sample;
+      const filename = btn.dataset.filename || `${key}.jpg`;
+      try {
+        const res = await fetch(`/static/samples/full_${key}.jpg`);
+        if (!res.ok) throw new Error("Sample photo could not be loaded.");
+        const blob = await res.blob();
+        const file = new File([blob], filename, { type: "image/jpeg" });
+        switchMode("photo");
+        await inspectPhoto(file);
+      } catch (err) {
+        showNotice(err.message || "Could not load sample photo.");
+      }
     });
   });
 
