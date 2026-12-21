@@ -4,6 +4,16 @@ Clean, reproducible, multi-country road damage detection (`D00`, `D10`, `D20`, `
 
 Built to replace `v1` with **zero pseudo-label corruption**, **zero silent multi-model fusion**, **zero fake metrics**, and a **single source of truth (`results/metrics.json`)**.
 
+## Verified Results (Tesla T4, Locked Multi-Country Test Set)
+
+> Full auto-generated tables and figures: [RESULTS.md](RESULTS.md)
+
+| Experiment | mAP@50 | mAP@50:95 | D40 op-Recall | Healthy FP/img | Zero-shot Czech | OOD Kaggle D40 | Latency b=1 | Protocol Score |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`exp02_yolo11m_multicountry`** *(winner)* | **0.5263** | **0.2651** | **0.4743** | **0.104** | **0.1752** | **0.3746** | 25.21 ms | **0.3600** |
+| `exp03_rtdetr_l_multicountry` | 0.4608 | 0.2137 | 0.4074 | 0.109 | 0.1488 | 0.2971 | 42.97 ms | 0.2952 |
+| `exp01_yolo11m_us_baseline` | 0.3034 | 0.1547 | 0.0418 | 0.137 | 0.1082 | 0.0014 | 25.14 ms | 0.1631 |
+
 ## Key Upgrades Over v1
 
 - **Multi-country RDD2022** (`United_States`, `India`, `Japan`) with **healthy negative road images** preserved (measuring true false-alarm rate `FP/image`).

@@ -1,0 +1,902 @@
+{
+  "schema_version": "2.0",
+  "experiments": {
+    "exp01_yolo11m_us_baseline": {
+      "exp_id": "exp01_yolo11m_us_baseline",
+      "label": "Single-country US-only baseline to quantify cross-country & D40 limitations",
+      "weights_file": "exp01_yolo11m_us_baseline.pt",
+      "model_family": "yolo",
+      "imgsz": 640,
+      "tta": false,
+      "val_images_calibrated_on": 1567,
+      "calibrated_thresholds": {
+        "D00": 0.35,
+        "D10": 0.25,
+        "D20": 0.1,
+        "D40": 0.1
+      },
+      "test_multicountry": {
+        "precision": 0.431,
+        "recall": 0.3305,
+        "map50": 0.3034,
+        "map50_95": 0.1547,
+        "per_class": {
+          "D00": {
+            "ap50": 0.514,
+            "ap50_95": 0.3074,
+            "precision": 0.4802,
+            "recall": 0.5888
+          },
+          "D10": {
+            "ap50": 0.3881,
+            "ap50_95": 0.1786,
+            "precision": 0.4056,
+            "recall": 0.4492
+          },
+          "D20": {
+            "ap50": 0.2624,
+            "ap50_95": 0.1124,
+            "precision": 0.5145,
+            "recall": 0.2568
+          },
+          "D40": {
+            "ap50": 0.0491,
+            "ap50_95": 0.0203,
+            "precision": 0.3237,
+            "recall": 0.0275
+          }
+        }
+      },
+      "operational_test_metrics": {
+        "D00": {
+          "tp": 546,
+          "fp": 319,
+          "fn": 648,
+          "precision": 0.6312,
+          "recall": 0.4573,
+          "f1": 0.5304
+        },
+        "D10": {
+          "tp": 215,
+          "fp": 249,
+          "fn": 326,
+          "precision": 0.4634,
+          "recall": 0.3974,
+          "f1": 0.4279
+        },
+        "D20": {
+          "tp": 222,
+          "fp": 303,
+          "fn": 488,
+          "precision": 0.4229,
+          "recall": 0.3127,
+          "f1": 0.3595
+        },
+        "D40": {
+          "tp": 35,
+          "fp": 83,
+          "fn": 802,
+          "precision": 0.2966,
+          "recall": 0.0418,
+          "f1": 0.0733
+        }
+      },
+      "operational_confusion_matrix": {
+        "labels": [
+          "D00",
+          "D10",
+          "D20",
+          "D40",
+          "background"
+        ],
+        "matrix": [
+          [
+            558,
+            8,
+            13,
+            1,
+            614
+          ],
+          [
+            4,
+            225,
+            0,
+            0,
+            312
+          ],
+          [
+            28,
+            4,
+            227,
+            1,
+            450
+          ],
+          [
+            1,
+            2,
+            7,
+            38,
+            789
+          ],
+          [
+            274,
+            225,
+            278,
+            78,
+            0
+          ]
+        ]
+      },
+      "healthy_road_fp": {
+        "negative_images": 211,
+        "false_alarm_images": 25,
+        "false_alarm_rate": 0.1185,
+        "fp_per_image": 0.1374,
+        "fp_by_class": {
+          "D00": 15,
+          "D10": 7,
+          "D20": 7,
+          "D40": 0
+        }
+      },
+      "per_country_test": {
+        "india": {
+          "precision": 0.1268,
+          "recall": 0.0772,
+          "map50": 0.0297,
+          "map50_95": 0.0121,
+          "per_class": {
+            "D00": {
+              "ap50": 0.0486,
+              "ap50_95": 0.0258,
+              "precision": 0.1254,
+              "recall": 0.1307
+            },
+            "D10": {
+              "ap50": 0.0073,
+              "ap50_95": 0.0031,
+              "precision": 0.0206,
+              "recall": 0.0882
+            },
+            "D20": {
+              "ap50": 0.0392,
+              "ap50_95": 0.0102,
+              "precision": 0.1409,
+              "recall": 0.0588
+            },
+            "D40": {
+              "ap50": 0.0238,
+              "ap50_95": 0.0092,
+              "precision": 0.2202,
+              "recall": 0.0312
+            }
+          }
+        },
+        "japan": {
+          "precision": 0.2689,
+          "recall": 0.2875,
+          "map50": 0.189,
+          "map50_95": 0.0773,
+          "per_class": {
+            "D00": {
+              "ap50": 0.2046,
+              "ap50_95": 0.0937,
+              "precision": 0.2025,
+              "recall": 0.3736
+            },
+            "D10": {
+              "ap50": 0.1201,
+              "ap50_95": 0.0428,
+              "precision": 0.1784,
+              "recall": 0.2595
+            },
+            "D20": {
+              "ap50": 0.332,
+              "ap50_95": 0.1364,
+              "precision": 0.386,
+              "recall": 0.4149
+            },
+            "D40": {
+              "ap50": 0.0991,
+              "ap50_95": 0.0363,
+              "precision": 0.3087,
+              "recall": 0.1018
+            }
+          }
+        },
+        "united_states": {
+          "precision": 0.4376,
+          "recall": 0.4384,
+          "map50": 0.427,
+          "map50_95": 0.2304,
+          "per_class": {
+            "D00": {
+              "ap50": 0.6918,
+              "ap50_95": 0.4261,
+              "precision": 0.5789,
+              "recall": 0.738
+            },
+            "D10": {
+              "ap50": 0.5409,
+              "ap50_95": 0.2553,
+              "precision": 0.4976,
+              "recall": 0.5817
+            },
+            "D20": {
+              "ap50": 0.432,
+              "ap50_95": 0.2225,
+              "precision": 0.5293,
+              "recall": 0.3431
+            },
+            "D40": {
+              "ap50": 0.0432,
+              "ap50_95": 0.0179,
+              "precision": 0.1446,
+              "recall": 0.0909
+            }
+          }
+        }
+      },
+      "zero_shot_unseen": {
+        "czech": {
+          "precision": 0.2061,
+          "recall": 0.1644,
+          "map50": 0.1082,
+          "map50_95": 0.0365,
+          "per_class": {
+            "D00": {
+              "ap50": 0.1621,
+              "ap50_95": 0.0617,
+              "precision": 0.3906,
+              "recall": 0.1579
+            },
+            "D10": {
+              "ap50": 0.1843,
+              "ap50_95": 0.0589,
+              "precision": 0.2515,
+              "recall": 0.3158
+            },
+            "D20": {
+              "ap50": 0.0644,
+              "ap50_95": 0.0211,
+              "precision": 0.1156,
+              "recall": 0.118
+            },
+            "D40": {
+              "ap50": 0.0219,
+              "ap50_95": 0.0042,
+              "precision": 0.0668,
+              "recall": 0.066
+            }
+          },
+          "healthy_road_fp": {
+            "negative_images": 357,
+            "false_alarm_images": 31,
+            "false_alarm_rate": 0.0868,
+            "fp_per_image": 0.1064,
+            "fp_by_class": {
+              "D00": 10,
+              "D10": 11,
+              "D20": 6,
+              "D40": 11
+            }
+          }
+        }
+      },
+      "ood_kaggle_d40": {
+        "ap50": 0.0014,
+        "ap50_95": 0.0003,
+        "precision": 0.0129,
+        "recall": 0.0513
+      },
+      "efficiency": {
+        "device_label": "Tesla T4",
+        "median_ms": 25.14,
+        "p95_ms": 25.59,
+        "fps_median": 39.8,
+        "peak_vram_mb": 266.8,
+        "params_m": 20.06,
+        "checkpoint_mb": 38.64
+      },
+      "protocol_score": 0.1631
+    },
+    "exp02_yolo11m_multicountry": {
+      "exp_id": "exp02_yolo11m_multicountry",
+      "label": "Data-centric upgrade: same YOLO11m on US+India+Japan with healthy negatives",
+      "weights_file": "exp02_yolo11m_multicountry.pt",
+      "model_family": "yolo",
+      "imgsz": 640,
+      "tta": false,
+      "val_images_calibrated_on": 1567,
+      "calibrated_thresholds": {
+        "D00": 0.275,
+        "D10": 0.225,
+        "D20": 0.2,
+        "D40": 0.2
+      },
+      "test_multicountry": {
+        "precision": 0.5747,
+        "recall": 0.5066,
+        "map50": 0.5263,
+        "map50_95": 0.2651,
+        "per_class": {
+          "D00": {
+            "ap50": 0.5952,
+            "ap50_95": 0.3483,
+            "precision": 0.5932,
+            "recall": 0.5913
+          },
+          "D10": {
+            "ap50": 0.4485,
+            "ap50_95": 0.2114,
+            "precision": 0.4786,
+            "recall": 0.4785
+          },
+          "D20": {
+            "ap50": 0.5619,
+            "ap50_95": 0.2848,
+            "precision": 0.6328,
+            "recall": 0.5122
+          },
+          "D40": {
+            "ap50": 0.4995,
+            "ap50_95": 0.2157,
+            "precision": 0.5942,
+            "recall": 0.4444
+          }
+        }
+      },
+      "operational_test_metrics": {
+        "D00": {
+          "tp": 662,
+          "fp": 415,
+          "fn": 532,
+          "precision": 0.6147,
+          "recall": 0.5544,
+          "f1": 0.583
+        },
+        "D10": {
+          "tp": 278,
+          "fp": 301,
+          "fn": 263,
+          "precision": 0.4801,
+          "recall": 0.5139,
+          "f1": 0.4964
+        },
+        "D20": {
+          "tp": 379,
+          "fp": 247,
+          "fn": 331,
+          "precision": 0.6054,
+          "recall": 0.5338,
+          "f1": 0.5674
+        },
+        "D40": {
+          "tp": 397,
+          "fp": 296,
+          "fn": 440,
+          "precision": 0.5729,
+          "recall": 0.4743,
+          "f1": 0.519
+        }
+      },
+      "operational_confusion_matrix": {
+        "labels": [
+          "D00",
+          "D10",
+          "D20",
+          "D40",
+          "background"
+        ],
+        "matrix": [
+          [
+            681,
+            7,
+            7,
+            1,
+            498
+          ],
+          [
+            4,
+            294,
+            0,
+            2,
+            241
+          ],
+          [
+            31,
+            5,
+            380,
+            7,
+            287
+          ],
+          [
+            1,
+            1,
+            2,
+            415,
+            418
+          ],
+          [
+            360,
+            272,
+            237,
+            268,
+            0
+          ]
+        ]
+      },
+      "healthy_road_fp": {
+        "negative_images": 211,
+        "false_alarm_images": 18,
+        "false_alarm_rate": 0.0853,
+        "fp_per_image": 0.1043,
+        "fp_by_class": {
+          "D00": 7,
+          "D10": 3,
+          "D20": 4,
+          "D40": 8
+        }
+      },
+      "per_country_test": {
+        "india": {
+          "precision": 0.5758,
+          "recall": 0.3466,
+          "map50": 0.3081,
+          "map50_95": 0.1352,
+          "per_class": {
+            "D00": {
+              "ap50": 0.3251,
+              "ap50_95": 0.1437,
+              "precision": 0.4552,
+              "recall": 0.3518
+            },
+            "D10": {
+              "ap50": 0.0085,
+              "ap50_95": 0.0028,
+              "precision": 1.0,
+              "recall": 0.0
+            },
+            "D20": {
+              "ap50": 0.4687,
+              "ap50_95": 0.2172,
+              "precision": 0.4098,
+              "recall": 0.565
+            },
+            "D40": {
+              "ap50": 0.4301,
+              "ap50_95": 0.1771,
+              "precision": 0.4384,
+              "recall": 0.4699
+            }
+          }
+        },
+        "japan": {
+          "precision": 0.5334,
+          "recall": 0.5042,
+          "map50": 0.4994,
+          "map50_95": 0.2338,
+          "per_class": {
+            "D00": {
+              "ap50": 0.4264,
+              "ap50_95": 0.2124,
+              "precision": 0.5247,
+              "recall": 0.3791
+            },
+            "D10": {
+              "ap50": 0.3391,
+              "ap50_95": 0.1338,
+              "precision": 0.4536,
+              "recall": 0.4114
+            },
+            "D20": {
+              "ap50": 0.61,
+              "ap50_95": 0.3087,
+              "precision": 0.5974,
+              "recall": 0.6005
+            },
+            "D40": {
+              "ap50": 0.6221,
+              "ap50_95": 0.2803,
+              "precision": 0.5578,
+              "recall": 0.6257
+            }
+          }
+        },
+        "united_states": {
+          "precision": 0.5429,
+          "recall": 0.4832,
+          "map50": 0.4995,
+          "map50_95": 0.2927,
+          "per_class": {
+            "D00": {
+              "ap50": 0.6939,
+              "ap50_95": 0.4261,
+              "precision": 0.6199,
+              "recall": 0.7146
+            },
+            "D10": {
+              "ap50": 0.5436,
+              "ap50_95": 0.2676,
+              "precision": 0.5396,
+              "recall": 0.5989
+            },
+            "D20": {
+              "ap50": 0.594,
+              "ap50_95": 0.3558,
+              "precision": 0.7402,
+              "recall": 0.4829
+            },
+            "D40": {
+              "ap50": 0.1667,
+              "ap50_95": 0.1214,
+              "precision": 0.2719,
+              "recall": 0.1364
+            }
+          }
+        }
+      },
+      "zero_shot_unseen": {
+        "czech": {
+          "precision": 0.3027,
+          "recall": 0.262,
+          "map50": 0.1752,
+          "map50_95": 0.0587,
+          "per_class": {
+            "D00": {
+              "ap50": 0.2345,
+              "ap50_95": 0.0837,
+              "precision": 0.5436,
+              "recall": 0.1603
+            },
+            "D10": {
+              "ap50": 0.2262,
+              "ap50_95": 0.0693,
+              "precision": 0.3415,
+              "recall": 0.3283
+            },
+            "D20": {
+              "ap50": 0.1621,
+              "ap50_95": 0.0579,
+              "precision": 0.1525,
+              "recall": 0.4224
+            },
+            "D40": {
+              "ap50": 0.0779,
+              "ap50_95": 0.0237,
+              "precision": 0.1733,
+              "recall": 0.1371
+            }
+          },
+          "healthy_road_fp": {
+            "negative_images": 357,
+            "false_alarm_images": 42,
+            "false_alarm_rate": 0.1176,
+            "fp_per_image": 0.1261,
+            "fp_by_class": {
+              "D00": 3,
+              "D10": 13,
+              "D20": 22,
+              "D40": 7
+            }
+          }
+        }
+      },
+      "ood_kaggle_d40": {
+        "ap50": 0.3746,
+        "ap50_95": 0.1664,
+        "precision": 0.5652,
+        "recall": 0.3428
+      },
+      "efficiency": {
+        "device_label": "Tesla T4",
+        "median_ms": 25.21,
+        "p95_ms": 26.01,
+        "fps_median": 39.7,
+        "peak_vram_mb": 266.8,
+        "params_m": 20.06,
+        "checkpoint_mb": 38.64
+      },
+      "protocol_score": 0.36
+    },
+    "exp03_rtdetr_l_multicountry": {
+      "exp_id": "exp03_rtdetr_l_multicountry",
+      "label": "Fair Transformer vs CNN+C2PSA duel on identical multi-country splits",
+      "weights_file": "exp03_rtdetr_l_multicountry.pt",
+      "model_family": "rtdetr",
+      "imgsz": 640,
+      "tta": false,
+      "val_images_calibrated_on": 1567,
+      "calibrated_thresholds": {
+        "D00": 0.475,
+        "D10": 0.475,
+        "D20": 0.45,
+        "D40": 0.45
+      },
+      "test_multicountry": {
+        "precision": 0.5643,
+        "recall": 0.4456,
+        "map50": 0.4608,
+        "map50_95": 0.2137,
+        "per_class": {
+          "D00": {
+            "ap50": 0.5398,
+            "ap50_95": 0.2804,
+            "precision": 0.6109,
+            "recall": 0.5486
+          },
+          "D10": {
+            "ap50": 0.3955,
+            "ap50_95": 0.1771,
+            "precision": 0.5025,
+            "recall": 0.3827
+          },
+          "D20": {
+            "ap50": 0.4786,
+            "ap50_95": 0.2211,
+            "precision": 0.5969,
+            "recall": 0.4437
+          },
+          "D40": {
+            "ap50": 0.4291,
+            "ap50_95": 0.1761,
+            "precision": 0.5468,
+            "recall": 0.4074
+          }
+        }
+      },
+      "operational_test_metrics": {
+        "D00": {
+          "tp": 626,
+          "fp": 370,
+          "fn": 568,
+          "precision": 0.6285,
+          "recall": 0.5243,
+          "f1": 0.5717
+        },
+        "D10": {
+          "tp": 198,
+          "fp": 169,
+          "fn": 343,
+          "precision": 0.5395,
+          "recall": 0.366,
+          "f1": 0.4361
+        },
+        "D20": {
+          "tp": 315,
+          "fp": 217,
+          "fn": 395,
+          "precision": 0.5921,
+          "recall": 0.4437,
+          "f1": 0.5072
+        },
+        "D40": {
+          "tp": 341,
+          "fp": 285,
+          "fn": 496,
+          "precision": 0.5447,
+          "recall": 0.4074,
+          "f1": 0.4662
+        }
+      },
+      "operational_confusion_matrix": {
+        "labels": [
+          "D00",
+          "D10",
+          "D20",
+          "D40",
+          "background"
+        ],
+        "matrix": [
+          [
+            643,
+            6,
+            14,
+            1,
+            530
+          ],
+          [
+            3,
+            209,
+            0,
+            1,
+            328
+          ],
+          [
+            22,
+            4,
+            321,
+            1,
+            362
+          ],
+          [
+            0,
+            1,
+            8,
+            351,
+            477
+          ],
+          [
+            328,
+            147,
+            189,
+            272,
+            0
+          ]
+        ]
+      },
+      "healthy_road_fp": {
+        "negative_images": 211,
+        "false_alarm_images": 22,
+        "false_alarm_rate": 0.1043,
+        "fp_per_image": 0.109,
+        "fp_by_class": {
+          "D00": 5,
+          "D10": 4,
+          "D20": 8,
+          "D40": 6
+        }
+      },
+      "per_country_test": {
+        "india": {
+          "precision": 0.3751,
+          "recall": 0.2606,
+          "map50": 0.2708,
+          "map50_95": 0.1122,
+          "per_class": {
+            "D00": {
+              "ap50": 0.2879,
+              "ap50_95": 0.1267,
+              "precision": 0.5569,
+              "recall": 0.2563
+            },
+            "D10": {
+              "ap50": 0.0166,
+              "ap50_95": 0.0086,
+              "precision": 0.0,
+              "recall": 0.0
+            },
+            "D20": {
+              "ap50": 0.4017,
+              "ap50_95": 0.162,
+              "precision": 0.4776,
+              "recall": 0.4265
+            },
+            "D40": {
+              "ap50": 0.3769,
+              "ap50_95": 0.1514,
+              "precision": 0.4658,
+              "recall": 0.3597
+            }
+          }
+        },
+        "japan": {
+          "precision": 0.4935,
+          "recall": 0.3976,
+          "map50": 0.4128,
+          "map50_95": 0.1798,
+          "per_class": {
+            "D00": {
+              "ap50": 0.3583,
+              "ap50_95": 0.1586,
+              "precision": 0.4722,
+              "recall": 0.3297
+            },
+            "D10": {
+              "ap50": 0.2436,
+              "ap50_95": 0.0951,
+              "precision": 0.364,
+              "recall": 0.2405
+            },
+            "D20": {
+              "ap50": 0.5109,
+              "ap50_95": 0.2373,
+              "precision": 0.5716,
+              "recall": 0.4665
+            },
+            "D40": {
+              "ap50": 0.5384,
+              "ap50_95": 0.2281,
+              "precision": 0.566,
+              "recall": 0.5539
+            }
+          }
+        },
+        "united_states": {
+          "precision": 0.4935,
+          "recall": 0.4587,
+          "map50": 0.4362,
+          "map50_95": 0.2346,
+          "per_class": {
+            "D00": {
+              "ap50": 0.6375,
+              "ap50_95": 0.3444,
+              "precision": 0.6203,
+              "recall": 0.6711
+            },
+            "D10": {
+              "ap50": 0.4991,
+              "ap50_95": 0.2301,
+              "precision": 0.5356,
+              "recall": 0.4991
+            },
+            "D20": {
+              "ap50": 0.5283,
+              "ap50_95": 0.3008,
+              "precision": 0.634,
+              "recall": 0.4831
+            },
+            "D40": {
+              "ap50": 0.0799,
+              "ap50_95": 0.0629,
+              "precision": 0.1841,
+              "recall": 0.1818
+            }
+          }
+        }
+      },
+      "zero_shot_unseen": {
+        "czech": {
+          "precision": 0.2479,
+          "recall": 0.2238,
+          "map50": 0.1488,
+          "map50_95": 0.0463,
+          "per_class": {
+            "D00": {
+              "ap50": 0.2281,
+              "ap50_95": 0.0777,
+              "precision": 0.4831,
+              "recall": 0.1943
+            },
+            "D10": {
+              "ap50": 0.1762,
+              "ap50_95": 0.0492,
+              "precision": 0.2719,
+              "recall": 0.2443
+            },
+            "D20": {
+              "ap50": 0.1373,
+              "ap50_95": 0.043,
+              "precision": 0.1558,
+              "recall": 0.3602
+            },
+            "D40": {
+              "ap50": 0.0535,
+              "ap50_95": 0.0155,
+              "precision": 0.0807,
+              "recall": 0.0964
+            }
+          },
+          "healthy_road_fp": {
+            "negative_images": 357,
+            "false_alarm_images": 29,
+            "false_alarm_rate": 0.0812,
+            "fp_per_image": 0.084,
+            "fp_by_class": {
+              "D00": 4,
+              "D10": 6,
+              "D20": 10,
+              "D40": 10
+            }
+          }
+        }
+      },
+      "ood_kaggle_d40": {
+        "ap50": 0.2971,
+        "ap50_95": 0.1104,
+        "precision": 0.4227,
+        "recall": 0.3077
+      },
+      "efficiency": {
+        "device_label": "Tesla T4",
+        "median_ms": 42.97,
+        "p95_ms": 47.97,
+        "fps_median": 23.3,
+        "peak_vram_mb": 358.2,
+        "params_m": 32.81,
+        "checkpoint_mb": 63.16
+      },
+      "protocol_score": 0.2952
+    }
+  }
+}

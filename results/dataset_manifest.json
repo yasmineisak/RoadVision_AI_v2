@@ -1,0 +1,137 @@
+{
+  "seed": 42,
+  "train_countries": [
+    "United_States",
+    "India",
+    "Japan"
+  ],
+  "zero_shot_country": "Czech",
+  "max_per_country": 3500,
+  "dedup": {
+    "exact_dupe_links": 1,
+    "near_dupe_links": 841,
+    "num_groups": 9658
+  },
+  "ignored_labels": {
+    "United_States": {},
+    "India": {
+      "D44": 1062,
+      "D01": 179,
+      "D11": 45,
+      "D50": 28,
+      "D43": 57,
+      "D0w0": 1
+    },
+    "Japan": {
+      "D44": 3995,
+      "D43": 736,
+      "D50": 3553,
+      "degenerate:D20": 1
+    },
+    "Czech": {}
+  },
+  "splits": {
+    "mc_train": {
+      "images": 7371,
+      "negative_images": 948,
+      "boxes": {
+        "D00": 4903,
+        "D10": 2504,
+        "D20": 3148,
+        "D40": 3923
+      }
+    },
+    "mc_val": {
+      "images": 1567,
+      "negative_images": 209,
+      "boxes": {
+        "D00": 1116,
+        "D10": 542,
+        "D20": 676,
+        "D40": 805
+      }
+    },
+    "mc_test": {
+      "images": 1562,
+      "negative_images": 211,
+      "boxes": {
+        "D00": 1194,
+        "D10": 541,
+        "D20": 710,
+        "D40": 837
+      }
+    },
+    "us_train": {
+      "images": 2460,
+      "negative_images": 0,
+      "boxes": {
+        "D00": 3317,
+        "D10": 1696,
+        "D20": 388,
+        "D40": 90
+      }
+    },
+    "us_val": {
+      "images": 521,
+      "negative_images": 0,
+      "boxes": {
+        "D00": 756,
+        "D10": 363,
+        "D20": 104,
+        "D40": 23
+      }
+    },
+    "us_test": {
+      "images": 519,
+      "negative_images": 0,
+      "boxes": {
+        "D00": 813,
+        "D10": 349,
+        "D20": 118,
+        "D40": 22
+      }
+    }
+  },
+  "per_country_test": {
+    "United_States": {
+      "images": 519,
+      "negative_images": 0,
+      "boxes": {
+        "D00": 813,
+        "D10": 349,
+        "D20": 118,
+        "D40": 22
+      }
+    },
+    "India": {
+      "images": 521,
+      "negative_images": 118,
+      "boxes": {
+        "D00": 199,
+        "D10": 34,
+        "D20": 204,
+        "D40": 481
+      }
+    },
+    "Japan": {
+      "images": 522,
+      "negative_images": 93,
+      "boxes": {
+        "D00": 182,
+        "D10": 158,
+        "D20": 388,
+        "D40": 334
+      }
+    }
+  },
+  "zero_shot": {
+    "images": 1429,
+    "negative_images": 357,
+    "boxes": {
+      "D00": 988,
+      "D10": 399,
+      "D20": 161,
+      "D40": 197
+    }
+  }
+}
