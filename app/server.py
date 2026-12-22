@@ -19,7 +19,7 @@ import tempfile
 from typing import Dict, List, Optional, Tuple
 import uuid
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 import uvicorn
@@ -221,6 +221,274 @@ def _image_html_report(result: InspectionResult, verdict: dict) -> str:
 <tbody>{rows}</tbody></table>
 <p class="note">Health score and urgency labels are visual heuristics derived from detections, not a certified ASTM D6433 PCI survey.</p>
 </body></html>"""
+
+
+def _build_pdf_bytes(payload: dict) -> bytes:
+    """Render a clean A4 inspection report PDF using PyMuPDF (no extra deps)."""
+    import datetime as _dt
+    import pymupdf
+
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)  # A4 portrait in points
+    margin = 40
+    y = 42
+
+    title = "RoadVision Inspection Report"
+    file_name = str(payload.get("file_name") or "road_inspection")
+    mode = str(payload.get("mode") or "photo").title()
+    model_label = str(payload.get("model_label") or "YOLO11m · Multi-Country")
+    generated_at = _dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+
+    # Header bar
+    page.draw_rect(pymupdf.Rect(margin, y, 595 - margin, y + 52), color=None, fill=(0.08, 0.09, 0.10))
+    page.insert_text((margin + 14, y + 24), title, fontsize=16, fontname="helv", color=(1, 1, 1))
+    page.insert_text(
+        (margin + 14, y + 40),
+        f"{mode} · {file_name} · {model_label} · {generated_at}",
+        fontsize=8.5,
+        fontname="helv",
+        color=(0.82, 0.84, 0.86),
+    )
+    y += 66
+
+    # Verdict box
+    verdict = payload.get("verdict") or {}
+    v_level = str(verdict.get("level") or "clear")
+    v_colors = {
+        "critical": ((0.99, 0.94, 0.94), (0.78, 0.12, 0.12)),
+        "warning": ((1.0, 0.98, 0.92), (0.71, 0.33, 0.04)),
+        "minor": ((0.94, 0.96, 1.0), (0.11, 0.31, 0.85)),
+        "clear": ((0.93, 0.99, 0.96), (0.02, 0.47, 0.34)),
+    }
+    bg, fg = v_colors.get(v_level, v_colors["clear"])
+    page.draw_rect(pymupdf.Rect(margin, y, 595 - margin, y + 46), color=fg, width=0.8, fill=bg)
+    page.insert_text(
+        (margin + 12, y + 19),
+        str(verdict.get("title") or "Inspection summary"),
+        fontsize=11.5,
+        fontname="helv",
+        color=fg,
+    )
+    page.insert_text(
+        (margin + 12, y + 35),
+        str(verdict.get("summary") or "")[:110],
+        fontsize=8.5,
+        fontname="helv",
+        color=(0.28, 0.31, 0.35),
+    )
+    y += 60
+
+    # KPI + Human validation summary strip
+    items = payload.get("items") or []
+    counts = {"approved": 0, "declined": 0, "pending": 0}
+    for it in items:
+        s = str(it.get("validation_status") or "pending").lower()
+        counts[s if s in counts else "pending"] += 1
+
+    kpis = [
+        ("Defects", str(len(items))),
+        ("Health", f"{payload.get('health_score')}/100" if payload.get("health_score") is not None else "—"),
+        ("Area", f"{float(payload.get('area_pct', 0)):.1f}%" if payload.get("area_pct") is not None else "—"),
+        ("Approved", str(counts["approved"])),
+        ("Declined", str(counts["declined"])),
+        ("Pending", str(counts["pending"])),
+    ]
+    box_w = (595 - 2 * margin) / len(kpis)
+    for i, (lbl, val) in enumerate(kpis):
+        x0 = margin + i * box_w
+        page.draw_rect(
+            pymupdf.Rect(x0, y, x0 + box_w - 4, y + 42),
+            color=(0.88, 0.87, 0.84),
+            width=0.6,
+            fill=(0.97, 0.97, 0.95),
+        )
+        page.insert_text((x0 + 8, y + 15), lbl, fontsize=7.5, fontname="helv", color=(0.38, 0.41, 0.45))
+        page.insert_text((x0 + 8, y + 32), val, fontsize=11.5, fontname="helv", color=(0.08, 0.09, 0.10))
+    y += 58
+
+    # Findings table
+    page.insert_text((margin, y), "Detailed Findings & Human Validation", fontsize=11, fontname="helv", color=(0.08, 0.09, 0.10))
+    y += 10
+
+    cols = [
+        (margin, 24, "#"),
+        (margin + 24, 118, "Damage"),
+        (margin + 142, 42, "Code"),
+        (margin + 184, 48, "Conf."),
+        (margin + 232, 66, "Location"),
+        (margin + 298, 66, "Status"),
+        (margin + 364, 151, "Recommended Action"),
+    ]
+
+    def draw_table_header(y_pos: float) -> float:
+        page.draw_rect(pymupdf.Rect(margin, y_pos, 595 - margin, y_pos + 20), color=None, fill=(0.08, 0.09, 0.10))
+        for cx, _, header in cols:
+            page.insert_text((cx + 5, y_pos + 13), header, fontsize=8, fontname="helv", color=(1, 1, 1))
+        return y_pos + 20
+
+    y = draw_table_header(y)
+    if not items:
+        page.insert_text((margin + 6, y + 18), "No road damage detected.", fontsize=9, fontname="helv", color=(0.35, 0.38, 0.42))
+        y += 28
+    else:
+        status_colors = {
+            "approved": (0.02, 0.47, 0.34),
+            "declined": (0.78, 0.12, 0.12),
+            "pending": (0.38, 0.41, 0.45),
+        }
+        for idx, it in enumerate(items, start=1):
+            if y > 770:
+                page = doc.new_page(width=595, height=842)
+                y = draw_table_header(42)
+            row_h = 22
+            if idx % 2 == 0:
+                page.draw_rect(pymupdf.Rect(margin, y, 595 - margin, y + row_h), color=None, fill=(0.97, 0.97, 0.95))
+            page.draw_line((margin, y + row_h), (595 - margin, y + row_h), color=(0.88, 0.87, 0.84), width=0.5)
+
+            st = str(it.get("validation_status") or "pending").lower()
+            if st not in status_colors:
+                st = "pending"
+            conf = float(it.get("confidence", 0.0)) * 100.0
+            loc = str(it.get("location") or it.get("lane") or "—")
+            action = str(it.get("action") or "—")[:42]
+
+            vals = [
+                str(idx),
+                str(it.get("name") or "Damage")[:22],
+                str(it.get("code") or "—"),
+                f"{conf:.0f}%",
+                loc[:13],
+                st.title(),
+                action,
+            ]
+            for c_i, ((cx, _, _), text) in enumerate(zip(cols, vals)):
+                col_rgb = status_colors[st] if c_i == 5 else (0.12, 0.14, 0.16)
+                page.insert_text((cx + 5, y + 14), text, fontsize=7.8, fontname="helv", color=col_rgb)
+            y += row_h
+
+    # Multi-model validation history section (if provided)
+    history = payload.get("history") or []
+    if history:
+        if y > 690:
+            page = doc.new_page(width=595, height=842)
+            y = 42
+        else:
+            y += 22
+        page.insert_text(
+            (margin, y),
+            f"Validation History Across Models ({len(history)} run{'s' if len(history) != 1 else ''})",
+            fontsize=11,
+            fontname="helv",
+            color=(0.08, 0.09, 0.10),
+        )
+        y += 10
+
+        h_cols = [
+            (margin, 98, "File"),
+            (margin + 98, 126, "Model"),
+            (margin + 224, 52, "Mode"),
+            (margin + 276, 56, "Approved"),
+            (margin + 332, 54, "Declined"),
+            (margin + 386, 50, "Pending"),
+            (margin + 436, 79, "Time"),
+        ]
+
+        def draw_history_header(y_pos: float) -> float:
+            page.draw_rect(pymupdf.Rect(margin, y_pos, 595 - margin, y_pos + 19), color=None, fill=(0.20, 0.22, 0.25))
+            for cx, _, header in h_cols:
+                page.insert_text((cx + 4, y_pos + 13), header, fontsize=7.6, fontname="helv", color=(1, 1, 1))
+            return y_pos + 19
+
+        y = draw_history_header(y)
+        status_colors = {
+            "approved": (0.02, 0.47, 0.34),
+            "declined": (0.78, 0.12, 0.12),
+            "pending": (0.38, 0.41, 0.45),
+        }
+        for h_idx, h in enumerate(history, start=1):
+            if y > 760:
+                page = doc.new_page(width=595, height=842)
+                y = draw_history_header(42)
+            row_h = 19
+            if h_idx % 2 == 0:
+                page.draw_rect(pymupdf.Rect(margin, y, 595 - margin, y + row_h), color=None, fill=(0.97, 0.97, 0.95))
+            page.draw_line((margin, y + row_h), (595 - margin, y + row_h), color=(0.88, 0.87, 0.84), width=0.5)
+
+            ts_raw = str(h.get("timestamp") or "")
+            ts_short = ts_raw[:16].replace("T", " ") if len(ts_raw) >= 16 else ts_raw
+            h_vals = [
+                str(h.get("fileName") or "road")[:19],
+                str(h.get("modelLabel") or "Model")[:26],
+                str(h.get("mode") or "photo").title(),
+                str(h.get("approved", 0)),
+                str(h.get("declined", 0)),
+                str(h.get("pending", 0)),
+                ts_short,
+            ]
+            for c_i, ((cx, _, _), text) in enumerate(zip(h_cols, h_vals)):
+                rgb = (
+                    status_colors["approved"] if c_i == 3
+                    else status_colors["declined"] if c_i == 4
+                    else status_colors["pending"] if c_i == 5
+                    else (0.12, 0.14, 0.16)
+                )
+                page.insert_text((cx + 4, y + 13), text, fontsize=7.3, fontname="helv", color=rgb)
+            y += row_h
+
+            # Compact per-defect line under each history run showing exact model validation decisions
+            h_items = h.get("items") or []
+            if h_items:
+                detail = ", ".join(
+                    f"{it.get('code', '?')} {it.get('confidence', 0)}% ({str(it.get('status', 'pending')).title()})"
+                    for it in h_items[:8]
+                )
+                if len(h_items) > 8:
+                    detail += f" +{len(h_items) - 8} more"
+                if y > 775:
+                    page = doc.new_page(width=595, height=842)
+                    y = 42
+                page.insert_text(
+                    (margin + 8, y + 11),
+                    f"Defects: {detail}"[:118],
+                    fontsize=6.8,
+                    fontname="helv",
+                    color=(0.38, 0.41, 0.45),
+                )
+                y += 14
+
+    # Footer note
+    footer_y = max(y + 24, 795)
+    if footer_y > 815:
+        footer_y = 815
+    page.insert_text(
+        (margin, footer_y),
+        "Note: Health score and urgency labels are visual heuristics derived from detections, not a certified ASTM D6433 PCI rating.",
+        fontsize=7.2,
+        fontname="helv",
+        color=(0.45, 0.48, 0.52),
+    )
+
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
+@app.post("/api/report/pdf")
+async def api_report_pdf(request: Request) -> Response:
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid report payload.") from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Invalid report payload.")
+    raw_name = Path(str(payload.get("file_name") or "road")).stem
+    safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", raw_name).strip("_") or "road"
+    pdf_bytes = _build_pdf_bytes(payload)
+    return Response(
+        pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{safe_stem}_report.pdf"'},
+    )
 
 
 @app.get("/", response_class=HTMLResponse)

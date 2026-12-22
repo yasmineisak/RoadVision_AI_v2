@@ -18,11 +18,260 @@
     viewMode: "overlay",
     imageUrl: null,
     photoExports: null,
+    photoMeta: null,
     photoStem: "road",
     findings: [],
+    photoReview: {},
+    photoReviewId: null,
+    videoDefects: [],
+    videoReview: {},
+    videoMeta: null,
+    videoReviewId: null,
     selectedVideoFile: null,
     selectedGpsFile: null,
   };
+
+  const HISTORY_KEY = "roadvision_validation_history_v1";
+  const MAX_HISTORY_ITEMS = 50;
+
+  function loadHistory() {
+    try {
+      const raw = localStorage.getItem(HISTORY_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveHistory(items) {
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(items.slice(0, MAX_HISTORY_ITEMS)));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  function recordValidationHistory({ id, mode, fileName, modelLabel, items, idKey, reviewMap }) {
+    if (!id || !items || !items.length) return;
+    let approved = 0;
+    let declined = 0;
+    let pending = 0;
+    const summaryItems = items.map((it) => {
+      const st = getStatus(reviewMap, it[idKey]);
+      if (st === "approved") approved += 1;
+      else if (st === "declined") declined += 1;
+      else pending += 1;
+      return {
+        code: it.code,
+        name: it.name,
+        confidence: Math.round((it.confidence || 0) * 100),
+        status: st,
+      };
+    });
+
+    const history = loadHistory().filter((h) => h.id !== id);
+    history.unshift({
+      id,
+      timestamp: new Date().toISOString(),
+      mode,
+      fileName: fileName || "road",
+      modelLabel: modelLabel || "YOLO11m",
+      approved,
+      declined,
+      pending,
+      items: summaryItems,
+    });
+    saveHistory(history);
+    renderHistory();
+  }
+
+  function renderHistory() {
+    const history = loadHistory();
+    const badge = el("historyBadge");
+    if (badge) {
+      badge.textContent = String(history.length);
+      badge.hidden = history.length === 0;
+    }
+    const list = el("historyList");
+    if (!list) return;
+    list.innerHTML = "";
+    if (!history.length) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.style.margin = "4px 0";
+      empty.textContent = "No validated inspections yet. Approve or decline any defect to log it here.";
+      list.appendChild(empty);
+      return;
+    }
+    history.forEach((h) => {
+      const card = document.createElement("div");
+      card.className = "history-item";
+
+      const top = document.createElement("div");
+      top.className = "history-item-top";
+      const name = document.createElement("span");
+      name.className = "history-item-name";
+      name.textContent = h.fileName;
+      name.title = h.fileName;
+      const time = document.createElement("span");
+      time.className = "history-item-time";
+      const d = new Date(h.timestamp);
+      time.textContent = Number.isNaN(d.getTime())
+        ? ""
+        : d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+      top.append(name, time);
+
+      const meta = document.createElement("div");
+      meta.className = "history-item-meta";
+      meta.textContent = `${h.mode.toUpperCase()} · ${h.modelLabel}`;
+
+      const counts = document.createElement("div");
+      counts.className = "review-counts";
+      const pA = document.createElement("span");
+      pA.className = "status-pill is-approved";
+      pA.textContent = `${h.approved} approved`;
+      const pD = document.createElement("span");
+      pD.className = "status-pill is-declined";
+      pD.textContent = `${h.declined} declined`;
+      const pP = document.createElement("span");
+      pP.className = "status-pill is-pending";
+      pP.textContent = `${h.pending} pending`;
+      counts.append(pA, pD, pP);
+
+      card.append(top, meta, counts);
+      list.appendChild(card);
+    });
+  }
+
+  function exportHistoryCsv() {
+    const history = loadHistory();
+    const esc = (v) => `"${String(v ?? "").replaceAll('"', '""')}"`;
+    const rows = ["timestamp,mode,file_name,model,approved,declined,pending,defect_code,defect_name,confidence_pct,validation_status"];
+    history.forEach((h) => {
+      (h.items || []).forEach((it) => {
+        rows.push([
+          esc(h.timestamp),
+          esc(h.mode),
+          esc(h.fileName),
+          esc(h.modelLabel),
+          h.approved,
+          h.declined,
+          h.pending,
+          esc(it.code),
+          esc(it.name),
+          it.confidence,
+          esc(it.status),
+        ].join(","));
+      });
+    });
+    downloadBlob(rows.join("\n") + "\n", "roadvision_validation_history.csv", "text/csv");
+  }
+
+  async function downloadPdfReport(payload, fallbackStem) {
+    try {
+      const res = await fetch("/api/report/pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || "Could not generate PDF report.");
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${fallbackStem}_report.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      showNotice(err.message || "PDF export failed.");
+    }
+  }
+
+  const STATUS_LABELS = {
+    pending: "Pending",
+    approved: "Approved",
+    declined: "Declined",
+  };
+
+  function getStatus(map, id) {
+    return map[id] || "pending";
+  }
+
+  function updateReviewSummary(prefix, items, idKey, map) {
+    const bar = el(`${prefix}ReviewBar`);
+    if (!items.length) {
+      bar.hidden = true;
+      return;
+    }
+    let pending = 0;
+    let approved = 0;
+    let declined = 0;
+    items.forEach((item) => {
+      const s = getStatus(map, item[idKey]);
+      if (s === "approved") approved += 1;
+      else if (s === "declined") declined += 1;
+      else pending += 1;
+    });
+    el(`${prefix}CountPending`).textContent = `${pending} pending`;
+    el(`${prefix}CountApproved`).textContent = `${approved} approved`;
+    el(`${prefix}CountDeclined`).textContent = `${declined} declined`;
+    bar.hidden = false;
+  }
+
+  function buildValidationControls(initialStatus, onChange) {
+    const wrap = document.createElement("div");
+    wrap.className = "validation-row";
+
+    const badge = document.createElement("span");
+    badge.className = `status-pill is-${initialStatus}`;
+    badge.textContent = STATUS_LABELS[initialStatus];
+
+    const actions = document.createElement("div");
+    actions.className = "validation-actions";
+
+    const approveBtn = document.createElement("button");
+    approveBtn.type = "button";
+    approveBtn.className = "val-btn is-approve";
+    approveBtn.textContent = "Approve";
+
+    const declineBtn = document.createElement("button");
+    declineBtn.type = "button";
+    declineBtn.className = "val-btn is-decline";
+    declineBtn.textContent = "Decline";
+
+    function sync(status) {
+      badge.className = `status-pill is-${status}`;
+      badge.textContent = STATUS_LABELS[status];
+      approveBtn.classList.toggle("is-selected", status === "approved");
+      approveBtn.setAttribute("aria-pressed", String(status === "approved"));
+      declineBtn.classList.toggle("is-selected", status === "declined");
+      declineBtn.setAttribute("aria-pressed", String(status === "declined"));
+    }
+
+    approveBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const next = approveBtn.classList.contains("is-selected") ? "pending" : "approved";
+      sync(next);
+      onChange(next);
+    });
+    declineBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const next = declineBtn.classList.contains("is-selected") ? "pending" : "declined";
+      sync(next);
+      onChange(next);
+    });
+
+    sync(initialStatus);
+    actions.append(approveBtn, declineBtn);
+    wrap.append(badge, actions);
+    return { wrap, sync };
+  }
 
   const el = (id) => document.getElementById(id);
 
@@ -111,19 +360,74 @@
     });
   });
 
-  // ---- Settings popover ----
+  // ---- Settings & History popovers ----
   const settingsToggle = el("settingsToggle");
   const settingsPanel = el("settingsPanel");
+  const historyToggle = el("historyToggle");
+  const historyPanel = el("historyPanel");
+
   settingsToggle.addEventListener("click", (ev) => {
     ev.stopPropagation();
     const open = settingsPanel.hidden;
     settingsPanel.hidden = !open;
     settingsToggle.setAttribute("aria-expanded", String(open));
+    historyPanel.hidden = true;
+    historyToggle.setAttribute("aria-expanded", "false");
   });
+
+  historyToggle.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    const open = historyPanel.hidden;
+    if (open) renderHistory();
+    historyPanel.hidden = !open;
+    historyToggle.setAttribute("aria-expanded", String(open));
+    settingsPanel.hidden = true;
+    settingsToggle.setAttribute("aria-expanded", "false");
+  });
+
+  el("historyExportPdfBtn").addEventListener("click", () => {
+    const history = loadHistory();
+    if (!history.length) {
+      showNotice("No validation history yet. Approve or decline a defect first.");
+      return;
+    }
+    const latest = history[0];
+    downloadPdfReport({
+      mode: latest.mode || "photo",
+      file_name: latest.fileName || "roadvision_history",
+      model_label: `${history.length} validated run${history.length === 1 ? "" : "s"}`,
+      health_score: null,
+      area_pct: null,
+      verdict: {
+        level: "minor",
+        title: `Human validation history (${history.length} run${history.length === 1 ? "" : "s"})`,
+        summary: "Includes every saved model run and its Approved / Declined / Pending decisions.",
+      },
+      items: (latest.items || []).map((it) => ({
+        name: it.name,
+        code: it.code,
+        confidence: (it.confidence || 0) / 100,
+        location: latest.modelLabel,
+        action: "See full history table below",
+        validation_status: it.status,
+      })),
+      history,
+    }, "roadvision_history");
+  });
+  el("historyExportCsvBtn").addEventListener("click", exportHistoryCsv);
+  el("historyClearBtn").addEventListener("click", () => {
+    saveHistory([]);
+    renderHistory();
+  });
+
   document.addEventListener("click", (ev) => {
     if (!settingsPanel.hidden && !settingsPanel.contains(ev.target) && ev.target !== settingsToggle) {
       settingsPanel.hidden = true;
       settingsToggle.setAttribute("aria-expanded", "false");
+    }
+    if (!historyPanel.hidden && !historyPanel.contains(ev.target) && ev.target !== historyToggle) {
+      historyPanel.hidden = true;
+      historyToggle.setAttribute("aria-expanded", "false");
     }
   });
 
@@ -204,11 +508,13 @@
     ordered.forEach((f) => {
       const [x1, y1, x2, y2] = f.bbox;
       const color = COLORS[f.code] || "#2563eb";
+      const status = getStatus(state.photoReview, f.id);
+      const isDeclined = status === "declined";
       const isActive = activeId === f.id;
-      const dimmed = activeId !== null && !isActive;
+      const dimmed = (activeId !== null && !isActive) || (isDeclined && !isActive);
 
       const g = document.createElementNS(ns, "g");
-      g.style.opacity = dimmed ? "0.20" : "1";
+      g.style.opacity = isDeclined && !isActive ? "0.28" : dimmed ? "0.20" : "1";
       g.style.transition = "opacity 120ms ease-out";
 
       const rect = document.createElementNS(ns, "rect");
@@ -218,9 +524,12 @@
       rect.setAttribute("height", Math.max(1, y2 - y1));
       rect.setAttribute("rx", 3);
       rect.setAttribute("fill", color);
-      rect.setAttribute("fill-opacity", isActive ? "0.22" : "0.10");
+      rect.setAttribute("fill-opacity", isDeclined ? "0.04" : isActive ? "0.22" : "0.10");
       rect.setAttribute("stroke", color);
       rect.setAttribute("stroke-width", isActive ? strokeW * 1.6 : strokeW);
+      if (isDeclined) {
+        rect.setAttribute("stroke-dasharray", `${strokeW * 3} ${strokeW * 2}`);
+      }
       g.appendChild(rect);
 
       // Compact pill by default, full label on active hover
@@ -339,6 +648,9 @@
       if (state.imageUrl) URL.revokeObjectURL(state.imageUrl);
       state.imageUrl = URL.createObjectURL(file);
       state.findings = data.findings;
+      state.photoReview = {};
+      state.photoReviewId = `photo_${Date.now()}_${data.file_name}`;
+      state.photoMeta = data;
       state.resolution = data.resolution;
       state.photoExports = data.exports;
 
@@ -354,55 +666,7 @@
       el("photoFileName").textContent = data.file_name;
       el("photoModelMeta").textContent = `${data.model_label} · ${data.sensitivity}`;
 
-      const list = el("findingsList");
-      list.innerHTML = "";
-      if (!data.findings.length) {
-        const empty = document.createElement("p");
-        empty.className = "muted";
-        empty.textContent = "No road damage found. Try switching sensitivity to Sensitive in Settings to look closer.";
-        list.appendChild(empty);
-      } else {
-        data.findings.forEach((f) => {
-          const row = document.createElement("div");
-          row.className = "finding-row";
-          row.tabIndex = 0;
-
-          const dot = document.createElement("span");
-          dot.className = "dot";
-          dot.style.background = COLORS[f.code] || "#2563eb";
-
-          const body = document.createElement("div");
-          const title = document.createElement("div");
-          title.className = "finding-title";
-          title.textContent = f.name;
-          const code = document.createElement("span");
-          code.className = "finding-code";
-          code.textContent = f.code;
-          title.appendChild(code);
-
-          const sub = document.createElement("div");
-          sub.className = "finding-sub";
-          sub.textContent = `${f.lane[0].toUpperCase() + f.lane.slice(1)} lane · ${f.action}`;
-          body.append(title, sub);
-
-          const conf = document.createElement("span");
-          conf.className = "finding-conf";
-          conf.textContent = `${Math.round(f.confidence * 100)}%`;
-
-          row.append(dot, body, conf);
-          row.addEventListener("mouseenter", () => {
-            row.classList.add("is-active");
-            renderSvgBoxes(state.resolution, state.findings, f.id);
-          });
-          row.addEventListener("mouseleave", () => {
-            row.classList.remove("is-active");
-            renderSvgBoxes(state.resolution, state.findings, null);
-          });
-          row.addEventListener("focus", () => renderSvgBoxes(state.resolution, state.findings, f.id));
-          row.addEventListener("blur", () => renderSvgBoxes(state.resolution, state.findings, null));
-          list.appendChild(row);
-        });
-      }
+      renderPhotoFindings();
       setPhotoStage("result");
     } catch (err) {
       setPhotoStage("empty");
@@ -410,21 +674,178 @@
     }
   }
 
+  function renderPhotoFindings() {
+    const list = el("findingsList");
+    list.innerHTML = "";
+    updateReviewSummary("photo", state.findings, "id", state.photoReview);
+
+    if (!state.findings.length) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = "No road damage found. Try switching sensitivity to Sensitive in Settings to look closer.";
+      list.appendChild(empty);
+      return;
+    }
+
+    state.findings.forEach((f) => {
+      const status = getStatus(state.photoReview, f.id);
+      const row = document.createElement("div");
+      row.className = `finding-row is-${status}`;
+      row.tabIndex = 0;
+
+      const dot = document.createElement("span");
+      dot.className = "dot";
+      dot.style.background = COLORS[f.code] || "#2563eb";
+
+      const body = document.createElement("div");
+      const title = document.createElement("div");
+      title.className = "finding-title";
+      title.textContent = f.name;
+      const code = document.createElement("span");
+      code.className = "finding-code";
+      code.textContent = f.code;
+      title.appendChild(code);
+
+      const sub = document.createElement("div");
+      sub.className = "finding-sub";
+      sub.textContent = `${f.lane[0].toUpperCase() + f.lane.slice(1)} lane · ${f.action}`;
+      body.append(title, sub);
+
+      const conf = document.createElement("span");
+      conf.className = "finding-conf";
+      conf.textContent = `${Math.round(f.confidence * 100)}%`;
+
+      const { wrap: valControls } = buildValidationControls(status, (nextStatus) => {
+        state.photoReview[f.id] = nextStatus;
+        row.classList.remove("is-pending", "is-approved", "is-declined");
+        row.classList.add(`is-${nextStatus}`);
+        updateReviewSummary("photo", state.findings, "id", state.photoReview);
+        renderSvgBoxes(state.resolution, state.findings, null);
+        recordValidationHistory({
+          id: state.photoReviewId,
+          mode: "photo",
+          fileName: state.photoMeta?.file_name || state.photoStem,
+          modelLabel: state.photoMeta?.model_label,
+          items: state.findings,
+          idKey: "id",
+          reviewMap: state.photoReview,
+        });
+      });
+
+      row.append(dot, body, conf, valControls);
+      row.addEventListener("mouseenter", () => {
+        row.classList.add("is-active");
+        renderSvgBoxes(state.resolution, state.findings, f.id);
+      });
+      row.addEventListener("mouseleave", () => {
+        row.classList.remove("is-active");
+        renderSvgBoxes(state.resolution, state.findings, null);
+      });
+      row.addEventListener("focus", () => renderSvgBoxes(state.resolution, state.findings, f.id));
+      row.addEventListener("blur", () => renderSvgBoxes(state.resolution, state.findings, null));
+      list.appendChild(row);
+    });
+  }
+
+  el("photoApproveAllBtn").addEventListener("click", () => {
+    state.findings.forEach((f) => { state.photoReview[f.id] = "approved"; });
+    renderPhotoFindings();
+    renderSvgBoxes(state.resolution, state.findings, null);
+    recordValidationHistory({
+      id: state.photoReviewId,
+      mode: "photo",
+      fileName: state.photoMeta?.file_name || state.photoStem,
+      modelLabel: state.photoMeta?.model_label,
+      items: state.findings,
+      idKey: "id",
+      reviewMap: state.photoReview,
+    });
+  });
+  el("photoResetReviewBtn").addEventListener("click", () => {
+    state.photoReview = {};
+    renderPhotoFindings();
+    renderSvgBoxes(state.resolution, state.findings, null);
+    recordValidationHistory({
+      id: state.photoReviewId,
+      mode: "photo",
+      fileName: state.photoMeta?.file_name || state.photoStem,
+      modelLabel: state.photoMeta?.model_label,
+      items: state.findings,
+      idKey: "id",
+      reviewMap: state.photoReview,
+    });
+  });
+
   wireDropzone("photoDropzone", "photoInput", inspectPhoto);
   el("photoResetBtn").addEventListener("click", () => {
     state.lastPhotoFile = null;
+    state.photoReview = {};
+    state.photoMeta = null;
     setPhotoStage("empty");
     showNotice("");
   });
 
+  function buildPhotoJsonExport() {
+    const base = JSON.parse(state.photoExports.json);
+    if (Array.isArray(base.detections)) {
+      base.detections = base.detections.map((d, idx) => ({
+        ...d,
+        validation_status: getStatus(state.photoReview, idx + 1),
+      }));
+    }
+    return JSON.stringify(base, null, 2);
+  }
+
+  function buildPhotoCsvExport() {
+    const lines = state.photoExports.csv.trimEnd().split(/\r?\n/);
+    if (!lines.length) return state.photoExports.csv;
+    const out = [`${lines[0]},validation_status`];
+    for (let i = 1; i < lines.length; i += 1) {
+      out.push(`${lines[i]},${getStatus(state.photoReview, i)}`);
+    }
+    return out.join("\n") + "\n";
+  }
+
+  function buildPhotoHtmlExport() {
+    const html = state.photoExports.html;
+    const extraRows = state.findings.map((f) => {
+      const s = getStatus(state.photoReview, f.id);
+      return `<li><strong>${f.name}</strong> (${f.code}, ${Math.round(f.confidence * 100)}%): <strong>${STATUS_LABELS[s]}</strong></li>`;
+    }).join("");
+    const section = extraRows
+      ? `<h2 style="margin-top:20px;font-size:1rem;">Human Validation</h2><ul>${extraRows}</ul>`
+      : "";
+    return html.replace("</body>", `${section}</body>`);
+  }
+
+  el("dlPhotoPdf").addEventListener("click", () => {
+    if (!state.photoMeta) return;
+    downloadPdfReport({
+      mode: "photo",
+      file_name: state.photoMeta.file_name,
+      model_label: state.photoMeta.model_label,
+      health_score: state.photoMeta.health_score,
+      area_pct: state.photoMeta.area_pct,
+      verdict: state.photoMeta.verdict,
+      items: state.findings.map((f) => ({
+        name: f.name,
+        code: f.code,
+        confidence: f.confidence,
+        location: `${f.lane[0].toUpperCase() + f.lane.slice(1)} lane`,
+        action: f.action,
+        validation_status: getStatus(state.photoReview, f.id),
+      })),
+      history: loadHistory(),
+    }, state.photoStem);
+  });
   el("dlPhotoHtml").addEventListener("click", () => {
-    if (state.photoExports) downloadBlob(state.photoExports.html, `${state.photoStem}_report.html`, "text/html");
+    if (state.photoExports) downloadBlob(buildPhotoHtmlExport(), `${state.photoStem}_report.html`, "text/html");
   });
   el("dlPhotoCsv").addEventListener("click", () => {
-    if (state.photoExports) downloadBlob(state.photoExports.csv, `${state.photoStem}_findings.csv`, "text/csv");
+    if (state.photoExports) downloadBlob(buildPhotoCsvExport(), `${state.photoStem}_findings.csv`, "text/csv");
   });
   el("dlPhotoJson").addEventListener("click", () => {
-    if (state.photoExports) downloadBlob(state.photoExports.json, `${state.photoStem}_report.json`, "application/json");
+    if (state.photoExports) downloadBlob(buildPhotoJsonExport(), `${state.photoStem}_report.json`, "application/json");
   });
 
   // ---- Video inspection ----
@@ -478,52 +899,11 @@
       el("dlVidCsv").href = data.reports.csv;
       el("dlVidJson").href = data.reports.json;
 
-      const list = el("videoDefectList");
-      list.innerHTML = "";
-      if (!data.defects.length) {
-        const p = document.createElement("p");
-        p.className = "muted";
-        p.textContent = "No persistent road defects detected in this clip.";
-        list.appendChild(p);
-      } else {
-        data.defects.forEach((d) => {
-          const card = document.createElement("button");
-          card.type = "button";
-          card.className = "defect-card";
-          if (d.crop_url) {
-            const img = document.createElement("img");
-            img.src = d.crop_url;
-            img.alt = d.name;
-            card.appendChild(img);
-          } else {
-            const ph = document.createElement("div");
-            ph.style.width = "72px";
-            ph.style.height = "54px";
-            card.appendChild(ph);
-          }
-          const body = document.createElement("div");
-          const title = document.createElement("div");
-          title.className = "finding-title";
-          title.textContent = d.name;
-          const sub = document.createElement("div");
-          sub.className = "finding-sub";
-          const gpsText = d.lat !== null ? ` · ${d.lat.toFixed(4)}, ${d.lon.toFixed(4)}` : "";
-          sub.textContent = `${d.timestamp_s.toFixed(1)}s · Seen ${d.frames_seen}x · ${d.lane} lane${gpsText}`;
-          body.append(title, sub);
-
-          const conf = document.createElement("span");
-          conf.className = "finding-conf";
-          conf.style.color = COLORS[d.code] || "inherit";
-          conf.textContent = `${Math.round(d.confidence * 100)}%`;
-
-          card.append(body, conf);
-          card.addEventListener("click", () => {
-            vid.currentTime = Math.max(0, d.timestamp_s);
-            vid.play().catch(() => {});
-          });
-          list.appendChild(card);
-        });
-      }
+      state.videoDefects = data.defects;
+      state.videoReview = {};
+      state.videoMeta = data;
+      state.videoReviewId = `video_${data.job_id || Date.now()}`;
+      renderVideoDefects();
       setVideoStage("result");
     } catch (err) {
       setVideoStage("empty");
@@ -531,9 +911,137 @@
     }
   });
 
+  function renderVideoDefects() {
+    const vid = el("resultVideo");
+    const list = el("videoDefectList");
+    list.innerHTML = "";
+    updateReviewSummary("video", state.videoDefects, "track_id", state.videoReview);
+
+    if (!state.videoDefects.length) {
+      const p = document.createElement("p");
+      p.className = "muted";
+      p.textContent = "No persistent road defects detected in this clip.";
+      list.appendChild(p);
+      return;
+    }
+
+    state.videoDefects.forEach((d) => {
+      const status = getStatus(state.videoReview, d.track_id);
+      const card = document.createElement("div");
+      card.className = `defect-card is-${status}`;
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      if (d.crop_url) {
+        const img = document.createElement("img");
+        img.src = d.crop_url;
+        img.alt = d.name;
+        card.appendChild(img);
+      } else {
+        const ph = document.createElement("div");
+        ph.style.width = "72px";
+        ph.style.height = "54px";
+        card.appendChild(ph);
+      }
+      const body = document.createElement("div");
+      const title = document.createElement("div");
+      title.className = "finding-title";
+      title.textContent = d.name;
+      const sub = document.createElement("div");
+      sub.className = "finding-sub";
+      const gpsText = d.lat !== null ? ` · ${d.lat.toFixed(4)}, ${d.lon.toFixed(4)}` : "";
+      sub.textContent = `${d.timestamp_s.toFixed(1)}s · Seen ${d.frames_seen}x · ${d.lane} lane${gpsText}`;
+      body.append(title, sub);
+
+      const conf = document.createElement("span");
+      conf.className = "finding-conf";
+      conf.style.color = COLORS[d.code] || "inherit";
+      conf.textContent = `${Math.round(d.confidence * 100)}%`;
+
+      const { wrap: valControls } = buildValidationControls(status, (nextStatus) => {
+        state.videoReview[d.track_id] = nextStatus;
+        card.classList.remove("is-pending", "is-approved", "is-declined");
+        card.classList.add(`is-${nextStatus}`);
+        updateReviewSummary("video", state.videoDefects, "track_id", state.videoReview);
+        recordValidationHistory({
+          id: state.videoReviewId,
+          mode: "video",
+          fileName: state.videoMeta?.file_name || "clip.mp4",
+          modelLabel: state.videoMeta?.model_label,
+          items: state.videoDefects,
+          idKey: "track_id",
+          reviewMap: state.videoReview,
+        });
+      });
+
+      card.append(body, conf, valControls);
+      card.addEventListener("click", () => {
+        vid.currentTime = Math.max(0, d.timestamp_s);
+        vid.play().catch(() => {});
+      });
+      card.addEventListener("keydown", (ev) => {
+        if (ev.target === card && (ev.key === "Enter" || ev.key === " ")) {
+          ev.preventDefault();
+          vid.currentTime = Math.max(0, d.timestamp_s);
+          vid.play().catch(() => {});
+        }
+      });
+      list.appendChild(card);
+    });
+  }
+
+  el("videoApproveAllBtn").addEventListener("click", () => {
+    state.videoDefects.forEach((d) => { state.videoReview[d.track_id] = "approved"; });
+    renderVideoDefects();
+    recordValidationHistory({
+      id: state.videoReviewId,
+      mode: "video",
+      fileName: state.videoMeta?.file_name || "clip.mp4",
+      modelLabel: state.videoMeta?.model_label,
+      items: state.videoDefects,
+      idKey: "track_id",
+      reviewMap: state.videoReview,
+    });
+  });
+  el("videoResetReviewBtn").addEventListener("click", () => {
+    state.videoReview = {};
+    renderVideoDefects();
+    recordValidationHistory({
+      id: state.videoReviewId,
+      mode: "video",
+      fileName: state.videoMeta?.file_name || "clip.mp4",
+      modelLabel: state.videoMeta?.model_label,
+      items: state.videoDefects,
+      idKey: "track_id",
+      reviewMap: state.videoReview,
+    });
+  });
+  el("dlVidPdf").addEventListener("click", () => {
+    if (!state.videoMeta) return;
+    const stem = (state.videoMeta.file_name || "clip").replace(/\.[^.]+$/, "");
+    downloadPdfReport({
+      mode: "video",
+      file_name: state.videoMeta.file_name,
+      model_label: state.videoMeta.model_label,
+      health_score: null,
+      area_pct: null,
+      verdict: state.videoMeta.verdict,
+      items: state.videoDefects.map((d) => ({
+        name: d.name,
+        code: d.code,
+        confidence: d.confidence,
+        location: `${d.timestamp_s.toFixed(1)}s · ${d.lane}`,
+        action: d.action,
+        validation_status: getStatus(state.videoReview, d.track_id),
+      })),
+      history: loadHistory(),
+    }, stem);
+  });
+
   el("videoResetBtn").addEventListener("click", () => {
     state.selectedVideoFile = null;
     state.selectedGpsFile = null;
+    state.videoDefects = [];
+    state.videoReview = {};
     el("videoDropTitle").textContent = "Choose a video or drag it here";
     el("gpsLabel").textContent = "Optional: add GPS (.csv / .gpx)";
     el("videoStartBar").hidden = true;
@@ -543,4 +1051,5 @@
   });
 
   loadModels();
+  renderHistory();
 })();
