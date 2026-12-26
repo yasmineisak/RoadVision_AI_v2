@@ -158,16 +158,18 @@ def draw_detections(
         cv2.rectangle(canvas, (x1, y1), (x2, y2), color, thickness)
 
         prefix = f"#{det.track_id} " if det.track_id is not None else ""
-        label = f"{prefix}{det.class_code} {det.confidence * 100:.0f}%"
+        cls_name = CLASSES[det.class_id].name_en
+        label = f"{prefix}{cls_name} ({det.class_code}) {det.confidence * 100:.0f}%"
         (tw, th), baseline = cv2.getTextSize(label, font, font_scale, txt_thick)
         by1 = max(0, y1 - th - baseline - 6)
         by2 = by1 + th + baseline + 6
-        bx2 = min(w, x1 + tw + 10)
-        cv2.rectangle(canvas, (x1, by1), (bx2, by2), color, -1)
+        bx1 = max(0, min(x1, w - tw - 10))
+        bx2 = min(w, bx1 + tw + 10)
+        cv2.rectangle(canvas, (bx1, by1), (bx2, by2), color, -1)
         cv2.putText(
             canvas,
             label,
-            (x1 + 5, by2 - baseline - 3),
+            (bx1 + 5, by2 - baseline - 3),
             font,
             font_scale,
             (255, 255, 255),

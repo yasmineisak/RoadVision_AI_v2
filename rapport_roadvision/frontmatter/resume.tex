@@ -1,0 +1,35 @@
+\chapter*{Résumé}
+\addcontentsline{toc}{chapter}{Résumé}
+\markboth{Résumé}{Résumé}
+
+Ce rapport présente la conception et le développement de \textbf{RoadVision AI}, un système qui détecte et classe automatiquement les dégradations de la chaussée sur des photos et des vidéos prises depuis un véhicule. Le projet s'inscrit dans les domaines de la vision par ordinateur, de l'apprentissage profond et de l'aide à l'inspection des routes. Son objectif principal est de repérer les fissures longitudinales, les fissures transversales, le faïençage et les nids-de-poule, puis de les présenter à un agent sous une forme qu'il peut vérifier.
+
+L'inspection visuelle des routes est lente et dépend de l'observateur, tandis qu'un modèle entraîné sur les images d'un seul pays perd l'essentiel de sa valeur dès que la route, la caméra ou le climat changent. Pour répondre à cette problématique, ce projet propose de construire un corpus réunissant plusieurs pays, d'y conserver des routes en bon état pour mesurer les fausses alertes, et d'évaluer les modèles sur un pays entièrement absent de l'apprentissage.
+
+Le système développé repose sur le jeu de données public RDD, dont les images presque identiques sont regroupées avant le découpage afin qu'aucune copie ne passe de l'apprentissage au test. Un détecteur convolutif de la famille YOLO et un détecteur de type Transformer, RT-DETR, sont entraînés sur les mêmes images, puis comparés à un modèle de référence limité à un seul pays. Les seuils de décision sont réglés sur la validation, et le modèle final est désigné par une règle écrite avant la lecture des résultats.
+
+Le prototype analyse une photo ou une vidéo, encadre chaque dégradation, indique son type, sa position sur la voie et l'action d'entretien conseillée, et attribue à l'image un verdict de priorité. Dans une vidéo, un algorithme de suivi relie les détections d'une image à l'autre afin qu'un même défaut ne soit compté qu'une fois.
+
+Enfin, une interface web permet de comparer l'image d'origine et l'image annotée, d'approuver ou de rejeter chaque détection et d'exporter un rapport. Ainsi, ce projet montre que la diversité des données d'apprentissage compte davantage que le choix de l'architecture pour détecter les dégradations routières, et qu'un tel outil peut accélérer l'inspection tout en laissant la décision finale à l'agent.
+
+\vspace{1em}
+\noindent\textbf{Mots-clés~:} vision par ordinateur, détection d'objets, dégradations routières, apprentissage profond, YOLO, RT-DETR, généralisation entre pays, suivi multi-objets, validation humaine.
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+\markboth{Abstract}{Abstract}
+\begingroup\makeatletter\language\l@english\makeatother
+
+This report presents the design and development of \textbf{RoadVision AI}, a system that automatically detects and classifies road surface damage in photos and videos taken from a vehicle. The project belongs to the fields of computer vision, deep learning and road inspection support. Its main objective is to locate longitudinal cracks, transverse cracks, alligator cracking and potholes, and to present them to an inspector in a form that can be checked.
+
+Visual road inspection is slow and depends on the observer, while a model trained on images from a single country loses most of its value as soon as the road, the camera or the climate changes. To address this problem, the project builds a corpus that brings several countries together, keeps images of healthy roads in order to measure false alarms, and evaluates the models on a country that is entirely absent from training.
+
+The system relies on the public RDD dataset, whose near-identical images are grouped before splitting so that no copy moves from training to test. A convolutional detector from the YOLO family and a Transformer-based detector, RT-DETR, are trained on the same images and compared with a reference model limited to a single country. Decision thresholds are tuned on the validation set, and the final model is chosen by a rule written before the results were read.
+
+The prototype analyses a photo or a video, draws a box around each damage, reports its type, its position on the lane and the recommended maintenance action, and gives the image a priority verdict. In a video, a tracking algorithm links detections from one frame to the next so that the same defect is counted only once.
+
+Finally, a web interface lets the user compare the original and annotated images, approve or reject each detection, and export a report. This project thus shows that the diversity of the training data matters more than the choice of architecture for detecting road damage, and that such a tool can speed up inspection while leaving the final decision to the inspector.
+
+\vspace{1em}
+\noindent\textbf{Keywords:} computer vision, object detection, road damage, deep learning, YOLO, RT-DETR, cross-country generalization, multi-object tracking, human validation.
+\par\endgroup

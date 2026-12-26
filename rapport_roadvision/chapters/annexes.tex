@@ -1,0 +1,106 @@
+\chapter{Déroulement de la démonstration}
+\label{ann:demo}
+
+Cette annexe propose un parcours de démonstration d'environ dix minutes. Il n'exige aucune connexion à Internet une fois l'application installée.
+
+\begin{table}[H]
+\centering
+\caption{Scénario de démonstration}
+\label{tab:demo}
+\small
+\begin{tabular}{cP{4.1cm}P{9.2cm}}
+\toprule
+\textbf{Étape} & \textbf{Action} & \textbf{Ce qu'il faut montrer} \\
+\midrule
+1 & Ouvrir le guide & Les quatre dégradations, leur délai et leur action conseillée \\
+2 & Lancer un exemple de nid-de-poule & Verdict critique, boîte, confiance, position sur la voie \\
+3 & Comparer avant et après & Curseur entre l'image d'origine et l'image annotée \\
+4 & Changer la sensibilité & Détections qui apparaissent ou disparaissent selon le niveau \\
+5 & Déposer une route saine & Absence de détection, ou fausse alerte à rejeter \\
+6 & Approuver et rejeter & Compteur de validation et mise à jour du rapport \\
+7 & Exporter le rapport PDF & Décisions de l'agent reprises dans le document \\
+8 & Analyser une courte vidéo & Une fiche par défaut, avec son image de preuve \\
+9 & Ajouter une trace GPS & Coordonnées estimées dans la fiche et dans l'export \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Pour la vidéo, il est préférable de choisir une séquence d'une dizaine de secondes et une trace GPS qui couvre exactement cette séquence (section~\ref{sec:limites}). Sans carte graphique, la durée d'analyse est plus longue et doit être vérifiée avant la soutenance.
+
+\chapter{Paramètres complets}
+\label{ann:parametres}
+
+\begin{table}[H]
+\centering
+\caption{Paramètres de préparation des données et d'évaluation}
+\label{tab:paramdonnees}
+\small
+\begin{tabular}{P{7.6cm}P{6.4cm}}
+\toprule
+\textbf{Paramètre} & \textbf{Valeur} \\
+\midrule
+Images retenues par pays & 3~500 au plus \\
+Part maximale d'images saines & 25~\% \\
+Distance maximale entre empreintes semblables & 4 bits sur 64 \\
+Répartition apprentissage, validation, test & 70~\%, 15~\%, 15~\% \\
+Seuils essayés & de 0,10 à 0,70 par pas de 0,025 \\
+IoU d'appariement (précision, rappel, $F_1$) & 0,50 \\
+IoU d'appariement (matrice de confusion) & 0,45 \\
+IoU de suppression des boîtes redondantes & 0,60 \\
+Mesure de latence & 20 passages de mise en route, 100 mesurés \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Transformations appliquées aux images d'apprentissage}
+\label{tab:augment}
+\small
+\begin{tabular}{P{7.6cm}P{6.4cm}}
+\toprule
+\textbf{Transformation} & \textbf{Valeur} \\
+\midrule
+Mosaïque de quatre images & Probabilité 1,0, arrêtée les 10 dernières époques \\
+Mélange de deux images & Probabilité 0,05 \\
+Symétrie gauche-droite & Probabilité 0,5 \\
+Symétrie haut-bas, rotation & Désactivées \\
+Teinte, saturation, luminosité & 0,015, 0,7 et 0,4 \\
+Translation, échelle & 0,1 et 0,5 \\
+Effacement aléatoire & 0,4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Limites et réglages de l'application}
+\label{tab:paramapp}
+\small
+\begin{tabular}{P{7.6cm}P{6.4cm}}
+\toprule
+\textbf{Réglage} & \textbf{Valeur} \\
+\midrule
+Taille maximale d'une photo, d'une vidéo, d'une trace & 25~Mo, 250~Mo, 5~Mo \\
+Images de la vidéo analysées & Une sur deux par défaut, de 1 à 10 \\
+Nombre maximal d'images analysées & 240 par défaut, jusqu'à 1~200 \\
+Sessions vidéo conservées & 5 \\
+Validations conservées dans l'historique & 50 \\
+Bornes des seuils après réglage de la sensibilité & 0,08 et 0,85 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\chapter{Reproduction des résultats}
+\label{ann:reproduction}
+
+Les résultats du chapitre~\ref{ch:experimentation} se reproduisent dans l'ordre suivant, sur une machine équipée d'un processeur graphique~:
+\begin{enumerate}
+  \item télécharger l'archive RDD2022 et le jeu de nids-de-poule de Kaggle~;
+  \item lancer la préparation des données et vérifier que les effectifs du manifeste correspondent au tableau~\ref{tab:split}~;
+  \item entraîner les trois modèles avec les configurations fournies, puis conserver les poids de la meilleure époque~;
+  \item lancer l'évaluation de chaque modèle, qui règle les seuils sur la validation avant de mesurer le test, la Tchéquie et le jeu Kaggle~;
+  \item générer les tableaux et les figures à partir du fichier unique de résultats.
+\end{enumerate}
+
+La graine aléatoire et les versions du tableau~\ref{tab:env} doivent être respectées. De faibles écarts restent possibles d'un processeur graphique à l'autre, surtout sur les latences. Les poids des modèles sont volumineux et sont distribués séparément du code.

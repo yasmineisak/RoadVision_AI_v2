@@ -1,0 +1,115 @@
+\documentclass[a4paper,11pt,oneside]{report}
+
+% ===================== Packages =====================
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{xspace}
+\usepackage{hyperref}
+
+% Césure française si le paquet de langue est installé (facultatif)
+\makeatletter
+\@ifundefined{l@french}{}{\language\l@french\relax
+  \lefthyphenmin=2\righthyphenmin=3}
+\makeatother
+
+% ===================== Intitulés français (sans babel) =====================
+\renewcommand{\contentsname}{Table des matières}
+\renewcommand{\listfigurename}{Liste des figures}
+\renewcommand{\listtablename}{Liste des tableaux}
+\renewcommand{\chaptername}{Chapitre}
+\renewcommand{\bibname}{Bibliographie}
+\renewcommand{\appendixname}{Annexe}
+
+% ===================== Couleurs =====================
+\definecolor{reqblue}{RGB}{30,60,110}
+\definecolor{reqgray}{RGB}{90,90,90}
+
+\hypersetup{
+  colorlinks=true, linkcolor=reqblue, citecolor=reqblue, urlcolor=reqblue,
+  pdftitle={RoadVision AI --- Détection des dégradations routières},
+  pdfauthor={Yasmine Isakrouhen, Zakariae Chelle}
+}
+
+% ===================== En-têtes et pieds de page =====================
+\makeatletter
+\let\reqheadings\ps@headings
+\def\ps@headings{\reqheadings
+  \def\@oddhead{{\slshape\rightmark}\hfil}%
+  \def\@oddfoot{\hfil\thepage\hfil}}
+\makeatother
+\pagestyle{headings}
+
+% ===================== Légendes et numérotation =====================
+\captionsetup[figure]{labelfont=bf,name=Fig.,font=small}
+\captionsetup[table]{labelfont=bf,name=Tab.,font=small}
+\numberwithin{equation}{chapter}
+\numberwithin{figure}{chapter}
+\numberwithin{table}{chapter}
+
+% ===================== Qualité typographique =====================
+\widowpenalty=10000
+\clubpenalty=10000
+\raggedbottom
+\emergencystretch=2em
+\setlist{itemsep=2pt,topsep=4pt}
+\renewcommand{\arraystretch}{1.12}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+% ===================== Commandes du projet =====================
+% Champ à compléter : cadre jaune visible
+\newcommand{\ACOMPLETER}[1]{{\setlength{\fboxsep}{2pt}\colorbox{yellow}{\textbf{[À compléter~: #1]}}}}
+% Emplacement d'une capture : \CAPTURE{fichier sans extension}{description}
+\newcommand{\CAPTURE}[2]{%
+  \IfFileExists{figures/#1.png}{\includegraphics[width=0.92\linewidth]{figures/#1.png}}{%
+  \fcolorbox{reqgray}{yellow!25}{\parbox[c][5.2cm][c]{0.88\linewidth}{\centering
+  \textbf{[À compléter~: capture d'écran]}\\[4pt]#2}}}}
+\newcommand{\MUS}{YOLO11m États-Unis\xspace}
+\newcommand{\MMP}{YOLO11m multi-pays\xspace}
+\newcommand{\MRT}{RT-DETR-L multi-pays\xspace}
+
+\begin{document}
+
+\pagenumbering{roman}
+\input{frontmatter/cover}
+\input{frontmatter/remerciements}
+\input{frontmatter/resume}
+\tableofcontents
+\listoffigures
+\listoftables
+\input{frontmatter/acronymes}
+
+\cleardoublepage
+\pagenumbering{arabic}
+
+\input{chapters/introduction}
+\input{chapters/ch1_contexte}
+\input{chapters/ch2_architecture}
+\input{chapters/ch3_methodes}
+\input{chapters/ch4_experimentation}
+\input{chapters/ch5_implementation}
+\input{chapters/conclusion}
+
+\begingroup
+\small
+\bibliographystyle{ieeetr}
+\bibliography{biblio}
+\endgroup
+
+\appendix
+\input{chapters/annexes}
+
+\end{document}

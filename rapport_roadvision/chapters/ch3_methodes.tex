@@ -1,0 +1,230 @@
+\chapter{Méthodes}
+\label{ch:methodes}
+
+\section*{Introduction du chapitre}
+Ce chapitre expose les méthodes du projet dans l'ordre où elles s'appliquent~: la détection d'objets et ses mesures, les deux familles de modèles, la préparation des données, l'entraînement, le réglage des seuils, la règle de choix, puis les traitements propres à l'inspection.
+
+\section{Détection d'objets}
+\subsection{Formulation}
+Un détecteur reçoit une image et renvoie une liste de boîtes. Chaque boîte $b_i$ est accompagnée d'une classe $c_i$ parmi les quatre du tableau~\ref{tab:classes} et d'une confiance $s_i$ comprise entre 0 et 1. La qualité d'une boîte prédite $B_p$ par rapport à une boîte annotée $B_v$ se mesure par le rapport de leur intersection à leur union~:
+\begin{equation}
+\mathrm{IoU}(B_p,B_v)=\frac{|B_p\cap B_v|}{|B_p\cup B_v|}
+\label{eq:iou}
+\end{equation}
+
+Une prédiction est un vrai positif (VP) si elle a la bonne classe et si son IoU avec une boîte annotée encore libre atteint un seuil, 0,50 dans la plupart de nos mesures. Sinon, c'est un faux positif (FP). Une boîte annotée sans prédiction associée est un faux négatif (FN). L'appariement est glouton~: les prédictions sont traitées par confiance décroissante, et chacune prend la boîte annotée libre qu'elle recouvre le mieux.
+
+\subsection{Mesures de qualité}
+La précision, le rappel et leur moyenne harmonique $F_1$ s'en déduisent~:
+\begin{equation}
+P=\frac{VP}{VP+FP},\qquad R=\frac{VP}{VP+FN},\qquad F_1=\frac{2PR}{P+R}
+\label{eq:prf}
+\end{equation}
+
+Ces trois valeurs dépendent du seuil de confiance. La précision moyenne (AP) les résume sur tous les seuils~: c'est l'aire sous la courbe de la précision en fonction du rappel. La moyenne des AP sur les quatre classes donne la mAP~:
+\begin{equation}
+\mathrm{AP}_c=\int_0^1 P_c(R)\,dR,\qquad \mathrm{mAP}=\frac{1}{4}\sum_{c}\mathrm{AP}_c
+\label{eq:map}
+\end{equation}
+
+On note mAP@50 la valeur obtenue avec une IoU minimale de 0,50, et mAP@50:95 la moyenne sur dix valeurs d'IoU, de 0,50 à 0,95 par pas de 0,05, selon le protocole COCO~\cite{lin2014coco}. La seconde récompense des boîtes bien ajustées. Elle est sévère pour les fissures~: décaler de quelques pixels une boîte étroite suffit à faire chuter l'IoU.
+
+Le rapport utilise donc deux familles de mesures. La mAP compare les modèles indépendamment d'un seuil. La précision et le rappel \emph{opérationnels}, calculés aux seuils réellement utilisés par l'application, décrivent ce que l'agent verra à l'écran.
+
+\section{Modèles comparés}
+\label{sec:modeles}
+
+\subsection{YOLO11m}
+YOLO traite la détection comme une seule prédiction directe, de l'image aux boîtes~\cite{redmon2016yolo}. YOLO11m~\cite{jocher2024yolo11} en est une version de taille moyenne. Le réseau comprend trois parties~: un tronc convolutif qui extrait des caractéristiques à plusieurs résolutions, un module qui les fusionne et une tête qui prédit, en chaque point des grilles, les probabilités de classe et les distances aux quatre bords de la boîte. Un bloc d'attention placé à la fin du tronc aide le réseau à relier des zones éloignées, ce qui est utile pour une fissure qui traverse l'image.
+
+La fonction de coût additionne trois termes, avec les poids 7,5, 0,5 et 1,5~:
+\begin{equation}
+\mathcal{L}=7{,}5\,\mathcal{L}_{\text{boîte}}+0{,}5\,\mathcal{L}_{\text{classe}}+1{,}5\,\mathcal{L}_{\text{DFL}}
+\label{eq:loss}
+\end{equation}
+Le premier mesure l'écart de position à partir de l'IoU, le deuxième l'erreur de classe et le troisième affine les bords de la boîte en les prédisant comme une distribution~\cite{li2020gfl}. À l'inférence, une étape de suppression des boîtes redondantes (NMS) ne garde que la plus confiante parmi les boîtes de même classe qui se recouvrent, avec un seuil d'IoU de 0,60.
+
+\subsection{RT-DETR-L}
+DETR~\cite{carion2020detr} remplace les grilles de prédiction par un ensemble fixe de requêtes traitées par un Transformer~\cite{vaswani2017attention}. Chaque requête aboutit à une boîte ou à la réponse «~aucun objet~». L'apprentissage associe chaque boîte annotée à une seule requête, ce qui supprime le besoin d'une NMS. RT-DETR~\cite{zhao2024rtdetr} rend cette approche compatible avec le temps réel grâce à un encodeur qui sépare l'attention à l'intérieur d'une échelle et la fusion entre échelles, et grâce à une sélection des requêtes de départ à partir des caractéristiques de l'image.
+
+Sa fonction de coût combine une perte d'IoU généralisée~\cite{rezatofighi2019giou}, une perte de classe et une distance entre les coordonnées. L'attention globale est censée aider pour les zones étendues comme le faïençage~; la contrepartie est un modèle plus lourd, dont la convergence est plus lente.
+
+\subsection{Comparaison des deux architectures}
+Le tableau~\ref{tab:archi} met les deux modèles en regard. Tous deux partent de poids préentraînés sur COCO, puis sont réentraînés sur les quatre classes du projet.
+
+\begin{table}[H]
+\centering
+\caption{Caractéristiques des deux architectures}
+\label{tab:archi}
+\small
+\begin{tabular}{P{4.6cm}P{4.6cm}P{4.6cm}}
+\toprule
+\textbf{Caractéristique} & \textbf{YOLO11m} & \textbf{RT-DETR-L} \\
+\midrule
+Principe & Prédiction dense, en une passe & Requêtes et décodeur Transformer \\
+Attention & Un bloc en fin de tronc & Encodeur et décodeur \\
+Boîtes redondantes & Supprimées par NMS & Évitées par l'affectation unique \\
+Paramètres & 20,06 millions & 32,81 millions \\
+Coût de calcul à 640 pixels & 67,8 GFLOPs & 105,3 GFLOPs \\
+Taille du fichier de poids & 38,64~Mo & 63,16~Mo \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Trois modèles, deux questions}
+Trois entraînements suffisent à poser les deux questions du projet (tableau~\ref{tab:config}). Le premier et le deuxième ont la même architecture et des données différentes~: leur écart mesure l'effet des données. Le deuxième et le troisième ont les mêmes données et des architectures différentes~: leur écart mesure l'effet de l'architecture.
+
+\begin{table}[H]
+\centering
+\caption{Les trois modèles entraînés}
+\label{tab:config}
+\small
+\begin{tabular}{P{3.9cm}P{4.6cm}rP{3.6cm}}
+\toprule
+\textbf{Modèle} & \textbf{Pays d'apprentissage} & \textbf{Images} & \textbf{Rôle} \\
+\midrule
+\MUS & États-Unis & 2~460 & Référence sur un seul pays \\
+\MMP & États-Unis, Inde, Japon & 7~371 & Effet des données \\
+\MRT & États-Unis, Inde, Japon & 7~371 & Effet de l'architecture \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Préparation des données}
+\label{sec:preparation}
+La préparation transforme les archives de RDD2022 en trois ensembles prêts pour l'entraînement. La figure~\ref{fig:preparation} en montre les étapes.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.6cm and 0.6cm,font=\footnotesize,
+ b/.style={draw=reqblue,rounded corners=2pt,align=center,minimum height=1.25cm,text width=3cm,fill=white},
+ d/.style={b,fill=reqblue!10,rounded corners=0pt},
+ a/.style={-{Latex[length=2mm]},reqblue,thick}]
+\node[d] (a1) {Archives par pays\\ images et annotations};
+\node[b,right=of a1] (a2) {Lecture et contrôle\\ quatre classes gardées};
+\node[b,right=of a2] (a3) {Sélection\\ 3~500 images par pays};
+\node[b,right=of a3] (a4) {Empreintes\\ exacte et visuelle};
+\node[b,below=0.9cm of a4] (a5) {Regroupement des images semblables};
+\node[b,left=of a5] (a6) {Répartition des groupes 70/15/15};
+\node[d,left=of a6] (a7) {Apprentissage, validation, test};
+\node[d,left=of a7] (a8) {Tchéquie\\ jamais montrée};
+\draw[a] (a1)--(a2);\draw[a] (a2)--(a3);\draw[a] (a3)--(a4);\draw[a] (a4)--(a5);\draw[a] (a5)--(a6);\draw[a] (a6)--(a7);
+\draw[a,dashed] (a1)--(a8);
+\end{tikzpicture}
+\caption{Préparation des données et séparation des ensembles}
+\label{fig:preparation}
+\end{figure}
+
+\subsection{Lecture et sélection}
+Les annotations au format PASCAL VOC~\cite{everingham2010voc} sont lues, puis chaque boîte est contrôlée et convertie en coordonnées relatives. Seules les quatre classes du projet sont conservées~; les autres étiquettes sont ignorées et comptées. Chaque pays est limité à 3~500 images, afin que le Japon, le plus représenté des trois, ne domine pas l'apprentissage. Cette limite n'est pas appliquée au hasard~: toutes les images contenant un nid-de-poule sont gardées d'abord, car cette classe est la plus urgente et la plus rare dans certains pays, et la part d'images saines est plafonnée à un quart.
+
+\subsection{Regroupement des images semblables}
+\label{sec:dedoublonnage}
+Deux empreintes sont calculées pour chaque image. L'empreinte SHA-256 du fichier repère les copies exactes. L'empreinte visuelle dHash~\cite{krawetz2013dhash} repère les images presque identiques~: l'image est réduite à une grille en niveaux de gris, et chacun de ses 64~bits indique si un point est plus clair que son voisin. Deux images sont jugées semblables si leurs empreintes diffèrent d'au plus quatre bits~:
+\begin{equation}
+d_H(h_1,h_2)=\sum_{k=1}^{64}\left(h_{1,k}\oplus h_{2,k}\right)\le 4
+\label{eq:hamming}
+\end{equation}
+
+Comparer toutes les paires serait inutilement coûteux. L'empreinte est découpée en cinq bandes~: si deux empreintes diffèrent d'au plus quatre bits, au moins une des cinq bandes est identique. Il suffit alors de comparer les images qui partagent une bande, sans manquer aucune paire. Les liens trouvés sont ensuite fusionnés~: si A ressemble à B et B à C, les trois images forment un même groupe.
+
+\subsection{Découpage par groupes}
+Les groupes sont répartis entre l'apprentissage (70~\%), la validation (15~\%) et le test (15~\%), avec la graine aléatoire~42. Un groupe n'est jamais coupé. Pour que les trois ensembles se ressemblent, les groupes qui contiennent les classes les plus rares sont placés en premier, et chaque groupe rejoint l'ensemble auquel il manque le plus d'exemples de ses classes, de son pays et d'images saines.
+
+Ce regroupement évite une erreur fréquente en apprentissage automatique, la fuite de données~\cite{kapoor2023leakage}~: une image du test dont la voisine immédiate a servi à l'apprentissage n'est plus une image inconnue, et le score qu'elle produit est trop optimiste.
+
+\section{Entraînement}
+\label{sec:entrainement}
+Le tableau~\ref{tab:hyper} donne les paramètres réellement utilisés. Les lots prévus étaient plus grands~; ils ont été réduits pour tenir dans la mémoire du processeur Tesla~T4.
+
+\begin{table}[H]
+\centering
+\caption{Paramètres d'entraînement}
+\label{tab:hyper}
+\small
+\begin{tabular}{P{5.2cm}P{4.3cm}P{4.3cm}}
+\toprule
+\textbf{Paramètre} & \textbf{YOLO11m (deux modèles)} & \textbf{RT-DETR-L} \\
+\midrule
+Époques, arrêt anticipé & 50, patience de 15 & 50, patience de 15 \\
+Taille des images & 640~pixels & 640~pixels \\
+Taille du lot & 8 & 4 \\
+Optimiseur & AdamW~\cite{loshchilov2019adamw} & AdamW \\
+Taux d'apprentissage initial & $10^{-3}$, décroissance en cosinus & $10^{-4}$, décroissance linéaire \\
+Régularisation (\emph{weight decay}) & $5\times10^{-4}$ & $5\times10^{-4}$ \\
+Échauffement & 3 époques & 3 époques \\
+Précision mixte~\cite{micikevicius2018amp} & Oui & Oui \\
+Graine aléatoire & 42 & 42 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Les images d'apprentissage sont transformées à la volée~: assemblage de quatre images en mosaïque, abandonné pendant les dix dernières époques pour finir sur des images réelles, mélange de deux images~\cite{zhang2018mixup} avec une probabilité de 0,05, variations de teinte, de saturation et de luminosité, changement d'échelle, translation et symétrie gauche-droite. Deux transformations courantes ont été écartées~: la rotation et la symétrie haut-bas. Une rotation de 90~degrés change une fissure longitudinale en fissure transversale, et l'étiquette deviendrait fausse.
+
+\section{Réglage des seuils et choix du modèle}
+\subsection{Un seuil par classe}
+\label{sec:seuils}
+Un seuil de confiance unique convient mal à quatre classes de difficulté inégale. Pour chaque modèle et chaque classe, 25~seuils de 0,10 à 0,70 sont essayés sur l'ensemble de validation, et celui qui donne le meilleur $F_1$ est retenu~:
+\begin{equation}
+\tau_c^{*}=\underset{\tau\in\{0{,}10;\,0{,}125;\,\dots;\,0{,}70\}}{\arg\max}\;F_{1,c}^{\text{validation}}(\tau)
+\label{eq:seuil}
+\end{equation}
+En cas d'égalité, le seuil qui donne la meilleure précision est préféré. Le test n'intervient jamais dans ce réglage.
+
+\subsection{Règle de choix}
+\label{sec:regle}
+La règle de choix a été écrite dans la configuration des expériences avant l'évaluation~:
+\begin{equation}
+S=\mathrm{mAP@50{:}95}+0{,}20\,R_{D40}-0{,}002\,\max(0,\;L-50)
+\label{eq:score}
+\end{equation}
+où $R_{D40}$ est le rappel opérationnel des nids-de-poule et $L$ la latence médiane en millisecondes. Le deuxième terme traduit la priorité donnée au défaut le plus dangereux. Le troisième ne pénalise que les modèles qui dépassent 50~ms par image, soit moins de 20~images par seconde. Les poids 0,20 et 0,002 sont des choix de l'équipe~; les fixer à l'avance évite de les ajuster pour favoriser un modèle.
+
+\section{Fausses alertes et généralisation}
+\subsection{Routes saines}
+La plupart des images qu'un véhicule enregistre ne montrent aucun défaut. Un détecteur qui s'alarme sur une route intacte fait perdre du temps à l'agent. Les images saines du test servent à mesurer deux valeurs~: la part de ces images qui déclenchent au moins une détection et le nombre moyen de fausses boîtes par image.
+
+\subsection{Pays et source inconnus}
+Deux ensembles servent uniquement à l'évaluation. Les images tchèques proviennent du même programme de collecte, mais d'un pays absent de l'apprentissage~: elles mesurent la généralisation à un nouveau réseau routier. Les photos de nids-de-poule publiées sur Kaggle~\cite{kaggle2020pothole} viennent d'une source différente, avec d'autres cadrages~: elles mesurent la résistance à un changement complet de prise de vue. Les modèles leur sont appliqués sans aucun réglage supplémentaire.
+
+\section{Traitements de l'inspection}
+\label{sec:traitements}
+\subsection{Indice visuel d'état}
+L'application résume une image par un indice de 0 à 100, où 100 correspond à une chaussée sans défaut détecté. Chaque détection retire des points selon sa gravité et sa confiance, et la surface couverte par les boîtes retire jusqu'à 15 points supplémentaires~:
+\begin{equation}
+I=100-\sum_{i} w_{c_i}\left(0{,}5+0{,}5\,s_i\right)-\min(15;\;0{,}5\,A)
+\label{eq:indice}
+\end{equation}
+Dans cette formule, $w_{c_i}$ est le poids de la classe (tableau~\ref{tab:classes}), $s_i$ la confiance et $A$ le pourcentage de l'image couvert par l'union des boîtes. Le résultat est ramené entre 0 et 100.
+
+Par exemple, un nid-de-poule détecté avec une confiance de 0,80 et couvrant 4~\% de l'image retire $25\times0{,}9=22{,}5$ points pour sa gravité et 2 points pour sa surface~: l'indice vaut 75,5. Cet indice sert à trier des images. Il ne remplace pas le PCI, qui exige de mesurer l'étendue et la sévérité des défauts sur une section de chaussée~\cite{astm6433}.
+
+\subsection{Suivi des défauts dans une vidéo}
+\label{sec:suivi}
+Un nid-de-poule reste visible sur plusieurs images successives. Compter chaque détection reviendrait à le compter des dizaines de fois. ByteTrack~\cite{zhang2022bytetrack} associe les détections d'une image à l'autre~: il prédit la position suivante de chaque piste, y rattache d'abord les détections confiantes, puis tente de rattacher les détections plus faibles aux pistes restantes. Ces dernières correspondent souvent à un défaut réel devenu flou ou partiellement masqué. La figure~\ref{fig:video} présente le traitement complet.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.6cm and 0.6cm,font=\footnotesize,
+ b/.style={draw=reqblue,rounded corners=2pt,align=center,minimum height=1.25cm,text width=3cm,fill=white},
+ d/.style={b,fill=reqblue!10,rounded corners=0pt},
+ a/.style={-{Latex[length=2mm]},reqblue,thick}]
+\node[d] (a1) {Vidéo\\ une image sur deux};
+\node[b,right=of a1] (a2) {Détection\\ seuils par classe};
+\node[b,right=of a2] (a3) {Suivi ByteTrack\\ numéro de piste};
+\node[b,right=of a3] (a4) {Tri\\ au moins deux images};
+\node[b,below=0.9cm of a4] (a5) {Classe majoritaire\\ meilleure image};
+\node[b,left=of a5] (a6) {Position estimée\\ le long de la trace};
+\node[d,left=of a6] (a7) {Une fiche par défaut};
+\node[d,below=0.9cm of a1] (g) {Trace GPS\\ facultative};
+\draw[a] (a1)--(a2);\draw[a] (a2)--(a3);\draw[a] (a3)--(a4);\draw[a] (a4)--(a5);\draw[a] (a5)--(a6);\draw[a] (a6)--(a7);
+\draw[a,dashed] (g.south) -- ++(0,-0.4) -| (a6.south);
+\end{tikzpicture}
+\caption{Traitement d'une vidéo, de la lecture à la fiche de chaque défaut}
+\label{fig:video}
+\end{figure}
+
+Trois règles complètent le suivi. Une piste vue sur une seule image est écartée, car il s'agit souvent d'une détection fugitive. La classe d'un défaut est celle qui revient le plus souvent sur sa piste, ce qui corrige les hésitations d'une image à l'autre. Enfin, la vue où la confiance est la plus élevée est conservée comme preuve, avec une marge de 16~pixels autour de la boîte.
+
+\section*{Conclusion du chapitre}
+Les méthodes retenues visent toutes à rendre la mesure fiable~: images semblables regroupées, seuils réglés sur la validation, règle de choix fixée à l'avance, pays tenu à l'écart. Le chapitre suivant présente les données obtenues et les résultats des trois modèles.

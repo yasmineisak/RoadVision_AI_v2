@@ -1,0 +1,7 @@
+Compilation : latexmk -pdf main.tex   (ou pdflatex, bibtex, pdflatex, pdflatex)
+Sur Overleaf : importer l'archive, document principal main.tex, compilateur pdfLaTeX.
+
+Logo : déposer figures/logo_emsi.png (ou .jpeg), il remplace le cadre de la couverture.
+Captures : déposer ces fichiers dans figures/, chaque image remplace son cadre jaune :
+  app_photo.png  app_video.png  app_validation.png  app_guide.png  app_rapport.png
+Autres champs : rechercher \ACOMPLETER dans les fichiers .tex.

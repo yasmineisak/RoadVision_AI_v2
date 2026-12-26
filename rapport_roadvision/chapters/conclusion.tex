@@ -1,0 +1,44 @@
+\chapter*{Conclusion générale}
+\addcontentsline{toc}{chapter}{Conclusion générale}
+\markboth{Conclusion générale}{Conclusion générale}
+
+RoadVision AI part d'une question concrète~: peut-on confier à une caméra embarquée le premier relevé des dégradations d'une route, et que vaut réellement ce relevé~? Le projet y répond par une chaîne complète, des images annotées au rapport d'inspection, et par une évaluation qui cherche les cas difficiles.
+
+\section*{Bilan}
+Le tableau suivant reprend les critères fixés au chapitre~\ref{ch:contexte}.
+
+\begin{table}[H]
+\centering
+\caption*{Bilan par rapport aux critères du projet}
+\small
+\begin{tabular}{P{4cm}P{10.2cm}}
+\toprule
+\textbf{Critère} & \textbf{Résultat} \\
+\midrule
+Séparation des ensembles & 9~658 groupes d'images semblables répartis sans être coupés \\
+Qualité de détection & mAP@50 de 0,526 et mAP@50:95 de 0,265 sur 1~562 images \\
+Sécurité des usagers & 47,4~\% des nids-de-poule retrouvés, contre 4,2~\% pour le modèle limité à un pays \\
+Fausses alertes & 8,5~\% des routes saines du test, 11,8~\% en Tchéquie \\
+Généralisation & mAP@50 de 0,175 en Tchéquie, AP@50 de 0,375 sur les photos d'une autre source \\
+Vitesse & 25,2~ms par image sur Tesla T4, pour un objectif de 50~ms \\
+Utilisation & Inspection de photos et de vidéos, validation par un agent, quatre formats de rapport \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Deux enseignements s'en dégagent. Le premier concerne les données. À architecture identique, élargir le corpus de un à trois pays et y ajouter des routes saines a rapporté 22,3~points de mAP@50, alors que l'écart entre les deux architectures est de 6,6~points. Le second concerne la mesure. Un test limité aux images américaines aurait donné au premier modèle une mAP@50 de 0,427 et masqué son échec presque total en Inde. L'évaluation par pays, les routes saines et la Tchéquie ont montré ce que le score global ne dit pas.
+
+\section*{Limites}
+Le modèle retenu manque environ un défaut sur deux sur une image isolée, et sa performance est divisée par trois sur un pays inconnu. Il ne peut donc servir que d'aide au relevé, avec un agent qui contrôle les résultats. L'étude elle-même repose sur un seul entraînement par modèle, ne sépare pas l'effet du nombre de pays de celui du nombre d'images, et ne mesure pas la qualité du suivi sur des vidéos réelles.
+
+\section*{Perspectives}
+\begin{itemize}
+  \item \textbf{Des images locales.} Annoter quelques centaines d'images de routes marocaines permettrait de mesurer l'écart de performance sur le terrain visé, puis de le réduire par un réentraînement.
+  \item \textbf{Une résolution plus élevée.} La configuration à 960~pixels est prête. Elle devrait surtout profiter aux fissures fines et aux nids-de-poule éloignés.
+  \item \textbf{Une étude séparée des facteurs.} Entraîner à nombre d'images constant, avec et sans routes saines, et répéter chaque entraînement avec plusieurs graines donnerait des conclusions plus solides.
+  \item \textbf{Une position synchronisée.} Utiliser l'heure de chaque point GPS et de chaque image supprimerait l'hypothèse d'une trace régulière et permettrait d'afficher les défauts sur une carte.
+  \item \textbf{Une évaluation des vidéos.} Quelques séquences annotées suffiraient pour mesurer le nombre de défauts comptés deux fois ou perdus par le suivi.
+  \item \textbf{L'apprentissage à partir des corrections.} Les détections approuvées ou rejetées par les agents forment déjà un retour exploitable, à condition de les réunir et de les relire avant tout réentraînement.
+\end{itemize}
+
+RoadVision AI ne remplace pas l'inspection. Il indique où regarder en premier, garde l'image à l'appui de chaque signalement et laisse l'agent trancher.

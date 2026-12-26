@@ -1,0 +1,184 @@
+\chapter{Implémentation du prototype}
+\label{ch:implementation}
+
+\section*{Introduction du chapitre}
+Ce chapitre décrit l'application d'inspection~: ses besoins, l'analyse d'une photo et d'une vidéo, la validation par un agent, les rapports, le service qui relie ces fonctions et la façon dont l'ensemble est vérifié. L'interface est en anglais~; ses termes sont traduits dans le texte.
+
+\section{Besoins et réponses}
+Le tableau~\ref{tab:besoins} relie les besoins d'un agent d'inspection aux fonctions livrées.
+
+\begin{table}[H]
+\centering
+\caption{Besoins de l'utilisateur et fonctions de l'application}
+\label{tab:besoins}
+\small
+\begin{tabular}{P{5.2cm}P{9cm}}
+\toprule
+\textbf{Besoin} & \textbf{Fonction} \\
+\midrule
+Connaître l'état d'une route à partir d'une photo & Boîtes, verdict, indice et action conseillée pour chaque défaut \\
+Traiter un trajet filmé & Analyse d'une vidéo, une fiche et une image de preuve par défaut \\
+Situer les défauts & Position sur la voie, et coordonnées si une trace GPS est fournie \\
+Écarter les erreurs du modèle & Approbation ou rejet de chaque détection \\
+Choisir entre prudence et exhaustivité & Trois niveaux de sensibilité \\
+Transmettre le résultat & Rapports PDF, HTML, CSV et JSON \\
+Reconnaître les dégradations & Guide illustré avec essai immédiat \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Inspection d'une photo}
+L'agent dépose une image de 25~Mo au plus. Le service contrôle le fichier, applique le modèle choisi et renvoie les défauts trouvés. L'écran de résultat (figure~\ref{fig:apphoto}) affiche l'image à gauche et l'analyse à droite. Trois vues sont disponibles~: les détections, l'image d'origine et une comparaison par curseur qui glisse de l'une à l'autre.
+
+\begin{figure}[H]
+\centering
+\CAPTURE{app_photo}{Mode Photo~: image annotée, verdict, indice\\ et liste des défauts}
+\caption{Inspection d'une photo}
+\label{fig:apphoto}
+\end{figure}
+
+\subsection{Verdict et indice}
+Le verdict dépend du défaut le plus grave présent dans l'image (tableau~\ref{tab:verdict}). Un seul nid-de-poule suffit à rendre l'image critique, même si l'indice de l'équation~(\ref{eq:indice}) reste élevé. Les deux informations se complètent~: le verdict dit s'il faut agir vite, l'indice aide à classer les images entre elles.
+
+\begin{table}[H]
+\centering
+\caption{Verdict affiché selon les défauts détectés}
+\label{tab:verdict}
+\small
+\begin{tabular}{P{2.6cm}P{5.2cm}P{6.2cm}}
+\toprule
+\textbf{Verdict} & \textbf{Condition} & \textbf{Message à l'agent} \\
+\midrule
+Critique & Au moins un nid-de-poule & Danger immédiat, réparation sous 48~heures \\
+Attention & Au moins une zone de faïençage & Fatigue de la structure, reprise de la surface sous 3~mois \\
+Usure légère & Au moins une fissure & Scellement préventif sous 6~mois \\
+Rien à signaler & Aucune détection & Aucun défaut visible à la sensibilité choisie \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Chaque défaut est accompagné de sa position sur la voie, obtenue en divisant la largeur de l'image en trois parts égales~: gauche, centre et droite. Cette position est relative à l'image et non aux marquages, que le système ne détecte pas.
+
+\subsection{Niveaux de sensibilité}
+\label{sec:sensibilite}
+Les seuils du tableau~\ref{tab:seuils} donnent le meilleur équilibre moyen, mais l'agent peut avoir une autre priorité. Trois niveaux multiplient ces seuils par un coefficient, puis les limitent entre 0,08 et 0,85 (tableau~\ref{tab:sensibilite}).
+
+\begin{table}[H]
+\centering
+\caption{Seuils du modèle retenu selon le niveau de sensibilité}
+\label{tab:sensibilite}
+\small
+\begin{tabular}{lrrrrrP{4cm}}
+\toprule
+\textbf{Niveau} & \textbf{Coef.} & \textbf{D00} & \textbf{D10} & \textbf{D20} & \textbf{D40} & \textbf{Usage conseillé} \\
+\midrule
+Précis & 1,35 & 0,371 & 0,304 & 0,270 & 0,270 & Limiter les fausses alertes \\
+Équilibré & 1,00 & 0,275 & 0,225 & 0,200 & 0,200 & Usage courant \\
+Sensible & 0,65 & 0,179 & 0,146 & 0,130 & 0,130 & Ne rien manquer, quitte à vérifier davantage \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Seul le niveau équilibré correspond aux mesures du chapitre~\ref{ch:experimentation}. Les deux autres n'ont pas été évalués séparément.
+
+\section{Inspection d'une vidéo}
+La vidéo suit le traitement de la figure~\ref{fig:video}. L'interface analyse une image sur deux, dans la limite de 240 images, ce qui borne la durée du traitement. Pour une vidéo à 30~images par seconde, l'analyse couvre ainsi les 16~premières secondes. Ces deux valeurs ne sont pas réglables dans l'interface, mais le service accepte d'autres valeurs (annexe~\ref{ann:parametres}).
+
+\begin{figure}[H]
+\centering
+\CAPTURE{app_video}{Mode Vidéo~: vidéo annotée, une fiche par défaut\\ avec image de preuve et coordonnées}
+\caption{Inspection d'une vidéo}
+\label{fig:appvideo}
+\end{figure}
+
+Le résultat présente la vidéo annotée et une fiche par défaut (figure~\ref{fig:appvideo})~: classe, confiance maximale, nombre d'images où il apparaît, instant dans la vidéo, position sur la voie, image de preuve et coordonnées si une trace a été fournie. Un clic sur une fiche replace la vidéo au bon instant. Lorsque l'outil de conversion vidéo est présent sur la machine, la vidéo est enregistrée dans un format lisible par tous les navigateurs.
+
+\section{Validation par l'agent}
+\label{sec:validation}
+Chaque détection commence dans l'état «~en attente~». L'agent peut l'approuver, la rejeter ou revenir en arrière, et approuver toute la liste en une action (figure~\ref{fig:appvalidation}). Une détection rejetée reste visible, mais elle est atténuée sur l'image~: rien n'est supprimé, et le rapport garde la trace de ce que le modèle avait proposé.
+
+\begin{figure}[H]
+\centering
+\CAPTURE{app_validation}{Validation~: compteurs en attente, approuvées, rejetées,\\ et panneau de l'historique ouvert}
+\caption{Validation des détections et historique}
+\label{fig:appvalidation}
+\end{figure}
+
+Les cinquante dernières validations sont conservées dans le navigateur de l'agent et peuvent être exportées en PDF ou en CSV. Elles ne sont pas partagées entre plusieurs postes, et effacer les données du navigateur les supprime.
+
+\section{Guide des dégradations}
+Le guide (figure~\ref{fig:appguide}) présente les quatre dégradations avec une photo, une description, le délai et l'action conseillés. Un bouton lance l'analyse de la photo d'exemple, ce qui permet de découvrir l'application sans disposer d'images. Un encadré explique la lecture de l'indice~: de 80 à 100, rien à signaler~; de 50 à 79, usure légère~; de 25 à 49, attention~; de 0 à 24, critique.
+
+\begin{figure}[H]
+\centering
+\CAPTURE{app_guide}{Guide~: les quatre dégradations, leur délai\\ et le bouton d'essai}
+\caption{Guide illustré des dégradations}
+\label{fig:appguide}
+\end{figure}
+
+\section{Rapports}
+Quatre formats répondent à des usages différents~: le PDF pour la transmission et l'archivage (figure~\ref{fig:apprapport}), le HTML pour une lecture dans le navigateur, le CSV pour un tableur et le JSON pour un autre logiciel. Le PDF contient le verdict, l'indice, le nombre de détections approuvées, rejetées et en attente, puis le tableau des défauts avec le statut donné par l'agent. Il indique aussi le modèle utilisé. Pour une photo, le statut donné par l'agent figure dans les quatre formats~; pour une vidéo, il figure seulement dans le PDF. Le rapport précise que l'indice est une aide visuelle et non une mesure normalisée de l'état de la chaussée.
+
+\begin{figure}[H]
+\centering
+\CAPTURE{app_rapport}{Première page d'un rapport PDF exporté}
+\caption{Rapport PDF d'inspection}
+\label{fig:apprapport}
+\end{figure}
+
+\section{Service web}
+L'interface communique avec un service local par les routes du tableau~\ref{tab:api}. La même interface de programmation peut servir à un autre logiciel, par exemple pour traiter un dossier d'images.
+
+\begin{table}[H]
+\centering
+\caption{Routes du service web}
+\label{tab:api}
+\small
+\begin{tabular}{llP{6.2cm}}
+\toprule
+\textbf{Méthode} & \textbf{Route} & \textbf{Fonction} \\
+\midrule
+GET & \texttt{/} & Page de l'application \\
+GET & \texttt{/api/models} & Modèles disponibles \\
+POST & \texttt{/api/inspect/image} & Analyse d'une photo \\
+POST & \texttt{/api/inspect/video} & Analyse d'une vidéo, GPS facultatif \\
+POST & \texttt{/api/report/pdf} & Production du rapport PDF \\
+GET & \texttt{/api/media/\{session\}/video} & Vidéo annotée \\
+GET & \texttt{/api/media/\{session\}/crop/\{image\}} & Image de preuve d'un défaut \\
+GET & \texttt{/api/media/\{session\}/report/\{format\}} & Rapport d'une vidéo \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le service applique plusieurs protections. Il n'écoute que sur la machine locale. Les extensions et les tailles sont contrôlées, et un fichier vide ou illisible est refusé avec un message clair. Les noms de modèles et de sessions reçus sont vérifiés pour empêcher l'accès à d'autres dossiers. Enfin, seules les cinq dernières sessions vidéo sont conservées, les plus anciennes étant effacées.
+
+Deux autres outils complètent le prototype. Une ligne de commande analyse une image ou une vidéo sans ouvrir l'interface. Un module d'export convertit un modèle au format ONNX, ce qui ouvre la voie à une exécution sur un appareil embarqué~; cette exécution n'a pas été mesurée.
+
+\section{Tests et intégration continue}
+\label{sec:tests}
+Vingt-trois tests automatiques couvrent les cinq domaines du tableau~\ref{tab:tests}. Ils s'exécutent à chaque modification de la branche principale du dépôt, sur une machine sans processeur graphique.
+
+\begin{table}[H]
+\centering
+\caption{Tests automatiques par domaine}
+\label{tab:tests}
+\small
+\begin{tabular}{P{4.2cm}rP{8.8cm}}
+\toprule
+\textbf{Domaine} & \textbf{Tests} & \textbf{Comportements vérifiés} \\
+\midrule
+Préparation des données & 4 & Lecture d'images non carrées, image sans défaut, groupe semblable jamais séparé, nids-de-poule toujours conservés \\
+Mesures & 4 & IoU, application des seuils par classe, calibration et matrice de confusion, pénalité de latence \\
+Détection et vidéo & 6 & Surface sans double compte, noms accentués, fichiers invalides, indice et position, suivi et classe majoritaire, interpolation GPS \\
+La generation des rapports & 4 & Lecture CSV et GPX, coordonnées impossibles, contenu des rapports, génération des figures \\
+Service web & 5 & Page d'accueil, liste des modèles, fichiers refusés, accès à d'autres dossiers bloqué, verdicts \\
+\midrule
+Total & 23 & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Ces tests protègent surtout les points où une erreur passerait inaperçue~: un groupe d'images semblables coupé entre deux ensembles ou une matrice de confusion mal calculée fausseraient les résultats sans provoquer d'erreur visible. Ils ne vérifient pas la qualité des détections, mesurée au chapitre~\ref{ch:experimentation}, et ne couvrent pas l'interface graphique, contrôlée à la main.
+
+\section*{Conclusion du chapitre}
+Le prototype relie le modèle évalué à un usage concret~: déposer une photo ou une vidéo, contrôler chaque détection et transmettre un rapport.

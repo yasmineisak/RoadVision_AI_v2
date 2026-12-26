@@ -1,0 +1,141 @@
+\chapter{Contexte général du projet}
+\label{ch:contexte}
+
+\section*{Introduction du chapitre}
+Ce chapitre situe le projet~: les dégradations que l'on cherche à détecter, les limites des méthodes d'inspection existantes, la question à laquelle le travail répond, ses objectifs mesurables et l'organisation de l'équipe.
+
+\section{Les dégradations de la chaussée}
+\label{sec:degradations}
+Les services routiers distinguent de nombreux défauts de surface. Ce projet en retient quatre, ceux qui sont annotés de façon cohérente dans le jeu de données de référence RDD2022~\cite{arya2022rdd} et qui appellent une décision d'entretien. Le tableau~\ref{tab:classes} les présente avec le poids de gravité et l'action conseillée utilisés par l'application, et la figure~\ref{fig:exemples} en donne un exemple.
+
+\begin{table}[H]
+\centering
+\caption{Les quatre classes de dégradations et leur traitement dans l'application}
+\label{tab:classes}
+\small
+\begin{tabular}{lP{3cm}cP{3cm}P{4.8cm}}
+\toprule
+\textbf{Code} & \textbf{Dégradation} & \textbf{Poids} & \textbf{Délai conseillé} & \textbf{Action conseillée} \\
+\midrule
+D00 & Fissure longitudinale & 4 & Préventif, moins de 6 mois & Scellement de la fissure \\
+D10 & Fissure transversale & 6 & Préventif, moins de 6 mois & Nettoyage et scellement à chaud \\
+D20 & Faïençage & 12 & Moyen terme, moins de 3 mois & Contrôle de la couche de base, reprise de la surface \\
+D40 & Nid-de-poule & 25 & Immédiat, moins de 48 heures & Rebouchage à l'enrobé \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tabular}{cc}
+\includegraphics[width=0.42\linewidth]{figures/thumb_d00.jpg} &
+\includegraphics[width=0.42\linewidth]{figures/thumb_d10.jpg} \\
+\small D00, fissure longitudinale & \small D10, fissure transversale \\[4pt]
+\includegraphics[width=0.42\linewidth]{figures/thumb_d20.jpg} &
+\includegraphics[width=0.42\linewidth]{figures/thumb_d40.jpg} \\
+\small D20, faïençage & \small D40, nid-de-poule
+\end{tabular}
+\caption{Exemples des quatre classes de dégradations (images de démonstration de l'application)}
+\label{fig:exemples}
+\end{figure}
+
+Les délais et les actions sont des règles simples fixées par l'équipe pour rendre le résultat utilisable~; ils n'ont pas été validés par un service d'entretien. Les poids suivent le même principe~: ils classent les défauts du moins urgent au plus urgent et ne proviennent d'aucune norme.
+
+Trois propriétés de ces défauts rendent leur détection difficile. Les fissures sont fines et allongées~: elles occupent quelques pixels de large, et leur boîte englobante contient surtout de la chaussée intacte. Le faïençage n'a pas de contour net, si bien que deux annotateurs peuvent tracer des boîtes différentes pour la même zone. Enfin, une fissure longitudinale et une fissure transversale ne diffèrent que par leur orientation par rapport à la voie, ce qui interdit certaines transformations d'images pendant l'apprentissage (section~\ref{sec:entrainement}).
+
+\section{Méthodes d'inspection et limites}
+L'inspection visuelle à pied ou en véhicule reste la méthode la plus répandue. Des indices normalisés comme le PCI~\cite{astm6433} encadrent la notation, mais le relevé demande du temps et des agents formés. Les véhicules instrumentés, équipés de lasers et de caméras calibrées, produisent des mesures précises à un coût qui limite la fréquence des passages. Depuis les travaux de Maeda et al.~\cite{maeda2018road}, les images d'un simple smartphone fixé dans un véhicule sont utilisées pour entraîner des détecteurs, et les compétitions organisées autour du jeu RDD ont élargi l'approche à plusieurs pays~\cite{arya2021multi}. Le tableau~\ref{tab:approches} résume ces approches et la position du projet.
+
+\begin{table}[H]
+\centering
+\caption{Approches d'inspection et position du projet}
+\label{tab:approches}
+\small
+\begin{tabular}{P{3.6cm}P{5cm}P{5.6cm}}
+\toprule
+\textbf{Approche} & \textbf{Principale limite} & \textbf{Apport du projet} \\
+\midrule
+Relevé visuel par un agent & Lent, résultat variable selon l'observateur & Détection automatique avec les mêmes règles pour toutes les images \\
+Véhicule instrumenté & Coût élevé, passages rares & Une caméra ordinaire suffit \\
+Détecteur entraîné sur un seul pays & Chute des performances sur d'autres routes & Corpus de trois pays et mesure sur un quatrième, jamais vu \\
+Score mesuré uniquement sur des routes abîmées & Fausses alertes inconnues & 211 images saines dans le test et taux de fausses alertes publié \\
+Rapport entièrement automatique & Les erreurs du modèle passent dans le rapport & Validation de chaque détection par un agent avant l'export \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Problématique et objectifs}
+\label{sec:objectifs}
+La question à laquelle répond le projet est la suivante~:
+
+\begin{center}
+\fbox{\parbox{0.88\linewidth}{\centering\itshape Comment détecter et classer automatiquement les dégradations de la chaussée sur des images venant de pays et de caméras différents, avec une performance mesurée sans fuite de données, et mettre le résultat à la disposition d'un agent qui garde la décision~?}}
+\end{center}
+
+L'objectif principal est une chaîne complète, des images annotées jusqu'au rapport d'inspection. Il se décline en objectifs spécifiques~:
+\begin{itemize}
+  \item construire un corpus réunissant plusieurs pays, y conserver des images de routes saines et empêcher que des images presque identiques se retrouvent à la fois dans l'apprentissage et dans le test~;
+  \item mesurer l'apport des données en comparant le même détecteur entraîné sur un pays, puis sur trois~;
+  \item comparer un détecteur convolutif et un détecteur Transformer sur les mêmes images, avec les mêmes mesures et sur le même processeur graphique~;
+  \item évaluer les modèles sur un pays absent de l'apprentissage et sur un jeu d'images d'une autre origine~;
+  \item choisir le modèle final par une règle fixée à l'avance, qui tient compte des nids-de-poule et de la vitesse~;
+  \item livrer une application qui inspecte des photos et des vidéos, compte chaque défaut une seule fois et fait valider les résultats par un agent.
+\end{itemize}
+
+\section{Critères d'évaluation}
+Le tableau~\ref{tab:criteres} associe à chaque objectif la mesure qui permet de juger s'il est atteint. Les résultats correspondants sont donnés au chapitre~\ref{ch:experimentation} et repris dans la conclusion.
+
+\begin{table}[H]
+\centering
+\caption{Critères d'évaluation du projet}
+\label{tab:criteres}
+\small
+\begin{tabular}{P{4.6cm}P{9.8cm}}
+\toprule
+\textbf{Critère} & \textbf{Mesure} \\
+\midrule
+Séparation des ensembles & Aucun groupe d'images semblables partagé entre deux ensembles \\
+Qualité de détection & mAP@50 et mAP@50:95 sur 1~562 images de test, par classe et par pays \\
+Sécurité des usagers & Rappel des nids-de-poule au seuil d'utilisation \\
+Fausses alertes & Part des images saines sur lesquelles au moins un défaut est signalé \\
+Généralisation & Mêmes mesures sur 1~429 images tchèques et sur 100 images d'une autre source \\
+Vitesse & Latence médiane et 95\textsuperscript{e} centile sur Tesla T4, objectif de 50~ms par image \\
+Utilisation & Parcours complet dans l'application, de l'image au rapport exporté \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Périmètre}
+Le projet couvre la détection par boîtes englobantes, l'inspection de fichiers photo et vidéo et la production de rapports. Certaines fonctions ont été écartées volontairement~:
+
+\begin{itemize}
+  \item \textbf{Pas de mesure physique.} Le système ne donne ni la profondeur d'un nid-de-poule, ni la largeur d'une fissure, ni une surface en mètres carrés. L'indice affiché n'est pas un PCI.
+  \item \textbf{Pas de position inventée.} Sans trace GPS fournie par l'utilisateur, aucun défaut ne reçoit de coordonnées.
+  \item \textbf{Pas de combinaison de modèles.} L'application utilise un seul modèle à la fois et l'affiche, afin que chaque résultat puisse être rattaché aux mesures de ce modèle.
+  \item \textbf{Pas d'étiquettes générées automatiquement.} Seules les annotations humaines du jeu d'origine servent à l'apprentissage.
+  \item \textbf{Pas de décision automatique.} Le système propose, l'agent approuve ou rejette.
+\end{itemize}
+
+\section{Organisation de l'équipe}
+Le projet a été mené en binôme. Le tableau~\ref{tab:roles} regroupe les responsabilités par rôle.
+
+\begin{table}[H]
+\centering
+\caption{Répartition des rôles}
+\label{tab:roles}
+\small
+\begin{tabular}{P{2.8cm}P{4cm}P{7.6cm}}
+\toprule
+\textbf{Rôle} & \textbf{Outils} & \textbf{Responsabilités} \\
+\midrule
+Données & RDD2022, Python, Pillow & Analyse des annotations, regroupement des images semblables, découpage, routes saines \\
+Modèles & PyTorch, Ultralytics, Colab & Entraînement des trois modèles, suivi des courbes, sauvegarde des points de reprise \\
+Évaluation & Ultralytics, NumPy, Matplotlib & Calibration des seuils, mesures, latence, analyse des erreurs \\
+Application & FastAPI, OpenCV, ByteTrack & Inspection de photos et de vidéos, rapports, interface web \\
+Qualité et rapport & Pytest, GitHub Actions, \LaTeX & Tests automatiques, documentation, rédaction \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section*{Conclusion du chapitre}
+Quatre dégradations à localiser, des routes qui changent d'un pays à l'autre et un besoin de mesures dignes de confiance~: ces trois éléments fixent le cadre du projet. Le chapitre suivant décrit l'architecture construite pour y répondre.

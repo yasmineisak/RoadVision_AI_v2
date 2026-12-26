@@ -1,0 +1,466 @@
+\chapter{Expérimentations, résultats et discussion}
+\label{ch:experimentation}
+
+\section*{Introduction du chapitre}
+Ce chapitre décrit l'environnement de calcul et les données, puis présente les résultats des trois modèles sur l'ensemble de test. Il les examine par classe, par pays et sur des routes saines, mesure la vitesse, applique la règle de choix, analyse les erreurs et discute les limites de l'étude.
+
+\section{Environnement expérimental}
+L'entraînement et toutes les mesures de vitesse ont été réalisés sur la même machine virtuelle Google Colab (tableau~\ref{tab:env}). L'ordinateur utilisé pour la démonstration est distinct.
+
+\begin{table}[H]
+\centering
+\caption{Environnement expérimental}
+\label{tab:env}
+\small
+\begin{tabular}{P{4.4cm}P{9.8cm}}
+\toprule
+\textbf{Élément} & \textbf{Valeur} \\
+\midrule
+Plateforme de calcul & Google Colab \\
+Processeur graphique & NVIDIA Tesla T4, 15,6~Go de mémoire \\
+Langage et bibliothèques & Python 3.13.18, PyTorch 2.14.1 (CUDA 13.0), Ultralytics 8.4.251 \\
+Taille des images & 640~pixels pour l'entraînement et l'évaluation \\
+Graine aléatoire & 42 pour le découpage et les entraînements \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Données}
+\label{sec:donnees}
+
+\subsection{Origine et contenu}
+RDD2022~\cite{arya2022rdd} rassemble des images de chaussée annotées à la main, prises pour l'essentiel depuis des véhicules dans plusieurs pays. L'archive publique~\cite{rdd2022figshare} pèse 12,35~Go. Le projet utilise les images annotées de quatre pays~: les États-Unis, l'Inde et le Japon pour l'apprentissage et le test, la Tchéquie pour la seule évaluation. Le tableau~\ref{tab:pays} indique les images disponibles et celles qui ont été retenues.
+
+\begin{table}[H]
+\centering
+\caption{Images disponibles et retenues par pays}
+\label{tab:pays}
+\small
+\begin{tabular}{lrrrrl}
+\toprule
+\textbf{Pays} & \textbf{Disponibles} & \textbf{Retenues} & \textbf{Saines} & \textbf{Avec D40} & \textbf{Usage} \\
+\midrule
+États-Unis & 4~805 & 3~500 & 0 & 116 & Apprentissage, validation, test \\
+Inde & 7~706 & 3~500 & 765 & 1~530 & Apprentissage, validation, test \\
+Japon & 10~506 & 3~500 & 603 & 1~390 & Apprentissage, validation, test \\
+\midrule
+Total & 23~017 & 10~500 & 1~368 & 3~036 & \\
+\midrule
+Tchéquie & 2~829 & 1~429 & 357 & -- & Évaluation seule \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Deux faits ressortent de ce tableau. Les images américaines retenues ne comprennent aucune route saine et très peu de nids-de-poule~: un modèle entraîné sur ce seul pays ne peut apprendre ni à se taire devant une route intacte, ni à reconnaître correctement un nid-de-poule. À l'inverse, l'Inde et le Japon apportent 96~\% des images contenant un nid-de-poule.
+
+La lecture des annotations a écarté 1~372 étiquettes en Inde et 8~285 au Japon, presque toutes de classes étrangères au projet, comme les marquages effacés. Une seule boîte a été rejetée parce que sa surface était nulle.
+
+\subsection{Résultat du regroupement}
+Le calcul des empreintes sur les 10~500 images a trouvé un couple de fichiers strictement identiques et 841~liens entre images presque identiques. Après fusion, il reste 9~658 groupes. Un découpage au hasard, image par image, aurait donc risqué de séparer des centaines de paires semblables entre l'apprentissage et le test.
+
+\subsection{Découpage et équilibre des classes}
+\label{sec:decoupage}
+Le tableau~\ref{tab:split} donne la composition des trois ensembles et la figure~\ref{fig:classes} la répartition des boîtes. Les proportions des classes sont proches d'un ensemble à l'autre, ce qui était l'objectif du découpage.
+
+\begin{table}[H]
+\centering
+\caption{Composition des ensembles (nombre d'images et de boîtes annotées)}
+\label{tab:split}
+\small
+\begin{tabular}{lrrrrrrr}
+\toprule
+\textbf{Ensemble} & \textbf{Images} & \textbf{Saines} & \textbf{D00} & \textbf{D10} & \textbf{D20} & \textbf{D40} & \textbf{Boîtes} \\
+\midrule
+Apprentissage & 7~371 & 948 & 4~903 & 2~504 & 3~148 & 3~923 & 14~478 \\
+Validation & 1~567 & 209 & 1~116 & 542 & 676 & 805 & 3~139 \\
+Test & 1~562 & 211 & 1~194 & 541 & 710 & 837 & 3~282 \\
+\midrule
+Total & 10~500 & 1~368 & 7~213 & 3~587 & 4~534 & 5~565 & 20~899 \\
+Part des boîtes & & & 34,5~\% & 17,2~\% & 21,7~\% & 26,6~\% & \\
+\midrule
+Tchéquie & 1~429 & 357 & 988 & 399 & 161 & 197 & 1~745 \\
+Kaggle & 100 & 0 & -- & -- & -- & 273 & 273 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\linewidth]{figures/classes_split.pdf}
+\caption{Nombre de boîtes annotées par classe et par ensemble}
+\label{fig:classes}
+\end{figure}
+
+Le corpus reste déséquilibré, mais modérément~: la classe la plus fréquente, D00, compte deux fois plus de boîtes que la plus rare, D10. Le déséquilibre est beaucoup plus fort à l'intérieur de chaque pays (tableau~\ref{tab:testpays}). Les États-Unis fournissent 813 des 1~194 fissures longitudinales du test et seulement 22 des 837 nids-de-poule, alors que l'Inde fournit 481 nids-de-poule et 34 fissures transversales. Les scores calculés sur de si petits effectifs doivent être lus avec prudence.
+
+\begin{table}[H]
+\centering
+\caption{Composition de l'ensemble de test par pays}
+\label{tab:testpays}
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+\textbf{Pays} & \textbf{Images} & \textbf{Saines} & \textbf{D00} & \textbf{D10} & \textbf{D20} & \textbf{D40} \\
+\midrule
+États-Unis & 519 & 0 & 813 & 349 & 118 & 22 \\
+Inde & 521 & 118 & 199 & 34 & 204 & 481 \\
+Japon & 522 & 93 & 182 & 158 & 388 & 334 \\
+\midrule
+Total & 1~562 & 211 & 1~194 & 541 & 710 & 837 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le jeu Kaggle~\cite{kaggle2020pothole} est réduit à un échantillon aléatoire de 15~\%, soit 100~images et 273~nids-de-poule. Il ne contient qu'une seule classe et n'a servi à aucun réglage.
+
+\section{Déroulement de l'entraînement}
+Les trois modèles ont été entraînés pendant 50~époques sans déclencher l'arrêt anticipé. La figure~\ref{fig:courbes} montre l'évolution de la mAP sur la validation. Le modèle \MUS y est suivi sur la validation américaine, les deux autres sur la validation des trois pays~: leurs courbes ne sont donc pas directement comparables à la sienne, et seul le test commun permet de les départager.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/courbes_map.pdf}
+\caption{Évolution de la mAP sur la validation (validation américaine pour \MUS, trois pays pour les deux autres)}
+\label{fig:courbes}
+\end{figure}
+
+Le tableau~\ref{tab:convergence} donne la meilleure époque de chaque modèle, dont les poids sont conservés. RT-DETR-L part de plus bas et rattrape lentement son retard, un comportement connu des détecteurs à requêtes. Les trois courbes s'aplatissent dans les dix dernières époques~: prolonger l'entraînement dans les mêmes conditions n'aurait sans doute apporté qu'un gain faible.
+
+\begin{table}[H]
+\centering
+\caption{Meilleure époque et durée d'entraînement}
+\label{tab:convergence}
+\small
+\begin{tabular}{lrrrP{4cm}}
+\toprule
+\textbf{Modèle} & \textbf{Époque} & \textbf{mAP@50} & \textbf{mAP@50:95} & \textbf{Durée} \\
+\midrule
+\MUS & 43 & 0,473 & 0,250 & 1~h~13~min \\
+\MMP & 49 & 0,553 & 0,275 & 3~h~20~min \\
+\MRT & 49 & 0,481 & 0,221 & environ 10~min par époque \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+L'entraînement de RT-DETR-L a été interrompu par la fin d'une session Colab, puis repris à partir du dernier point sauvegardé. La durée totale enregistrée n'est donc pas exploitable, et seule la durée d'une époque est indiquée.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/courbes_pertes.pdf}
+\caption{Fonctions de coût du modèle \MMP}
+\label{fig:pertes}
+\end{figure}
+
+La figure~\ref{fig:pertes} montre les trois termes de l'équation~(\ref{eq:loss}) pour le modèle \MMP. Les pertes de validation se stabilisent vers la trentième époque, tandis que celles d'apprentissage continuent de descendre~: l'écart final, de 1,58 à 1,72 pour la localisation, signale un début de surapprentissage limité, sans remontée de la perte de validation.
+
+\section{Seuils retenus}
+Le tableau~\ref{tab:seuils} donne les seuils réglés sur les 1~567 images de validation.
+
+\begin{table}[H]
+\centering
+\caption{Seuils de confiance retenus par classe}
+\label{tab:seuils}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Modèle} & \textbf{D00} & \textbf{D10} & \textbf{D20} & \textbf{D40} \\
+\midrule
+\MUS & 0,350 & 0,250 & 0,100 & 0,100 \\
+\MMP & 0,275 & 0,225 & 0,200 & 0,200 \\
+\MRT & 0,475 & 0,475 & 0,450 & 0,450 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Ces valeurs montrent pourquoi un seuil commun aux trois modèles aurait faussé la comparaison. RT-DETR-L donne des confiances plus élevées que YOLO11m~: avec un seuil unique de 0,25, il aurait affiché beaucoup de fausses boîtes. Le modèle \MUS atteint pour D20 et D40 la limite basse de la grille, signe qu'il n'est presque jamais confiant sur ces deux classes.
+
+\section{Résultats sur l'ensemble de test}
+\label{sec:resultats}
+
+\subsection{Vue globale}
+Les trois modèles sont évalués sur les mêmes 1~562 images (tableau~\ref{tab:global} et figure~\ref{fig:comparaison}).
+
+\begin{table}[H]
+\centering
+\caption{Résultats globaux sur le test multi-pays (1~562 images)}
+\label{tab:global}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Modèle} & \textbf{mAP@50} & \textbf{mAP@50:95} & \textbf{Précision} & \textbf{Rappel} \\
+\midrule
+\MUS & 0,303 & 0,155 & 0,431 & 0,331 \\
+\textbf{\MMP} & \textbf{0,526} & \textbf{0,265} & \textbf{0,575} & \textbf{0,507} \\
+\MRT & 0,461 & 0,214 & 0,564 & 0,446 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/comparaison.pdf}
+\caption{Comparaison des trois modèles sur le test}
+\label{fig:comparaison}
+\end{figure}
+
+À architecture égale, passer d'un pays à trois augmente la mAP@50 de 22,3~points. À données égales, passer de RT-DETR-L à YOLO11m l'augmente de 6,6~points. Dans cette étude, le contenu du corpus pèse donc plus de trois fois plus que le choix de l'architecture.
+
+La valeur de 0,526 est modeste comparée à celles obtenues sur des objets bien délimités. Elle s'explique par la finesse des fissures, le flou des contours du faïençage et la variabilité des annotations. Aucune valeur anormalement haute n'apparaît, et le score de test du modèle retenu (0,526) reste légèrement inférieur à son score de validation (0,553)~: rien n'indique une fuite de données.
+
+\subsection{Résultats par classe}
+\label{sec:parclasse}
+La figure~\ref{fig:apclasses} détaille l'AP@50 de chaque classe et le tableau~\ref{tab:ap5095} l'AP@50:95.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/ap_classes.pdf}
+\caption{AP@50 par classe sur le test}
+\label{fig:apclasses}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{AP@50:95 par classe sur le test}
+\label{tab:ap5095}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Modèle} & \textbf{D00} & \textbf{D10} & \textbf{D20} & \textbf{D40} \\
+\midrule
+\MUS & 0,307 & 0,179 & 0,112 & 0,020 \\
+\textbf{\MMP} & \textbf{0,348} & \textbf{0,211} & \textbf{0,285} & \textbf{0,216} \\
+\MRT & 0,280 & 0,177 & 0,221 & 0,176 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le modèle \MMP est le meilleur sur les quatre classes. L'apport des données est très inégal~: il est de 8~points pour les fissures longitudinales, déjà nombreuses aux États-Unis, et de 45~points pour les nids-de-poule, dont l'AP@50 passe de 0,049 à 0,500. Le modèle \MUS n'avait vu que 90~boîtes de nids-de-poule pendant son apprentissage.
+
+L'hypothèse selon laquelle l'attention globale de RT-DETR-L aiderait à reconnaître le faïençage n'est pas confirmée~: son AP@50 sur D20 est de 0,479, contre 0,562 pour YOLO11m. Les fissures transversales restent la classe la plus difficile pour le modèle retenu en AP@50~: elles sont courtes, fines et les moins représentées du corpus.
+
+\subsection{Résultats aux seuils d'utilisation}
+\label{sec:operationnel}
+Le tableau~\ref{tab:operationnel} donne les résultats aux seuils du tableau~\ref{tab:seuils}, c'est-à-dire ceux que l'utilisateur de l'application observe.
+
+\begin{table}[H]
+\centering
+\caption{Résultats opérationnels par classe sur le test (IoU de 0,50)}
+\label{tab:operationnel}
+\small
+\begin{tabular}{llrrrrrr}
+\toprule
+\textbf{Modèle} & \textbf{Classe} & \textbf{VP} & \textbf{FP} & \textbf{FN} & \textbf{Précision} & \textbf{Rappel} & $\boldsymbol{F_1}$ \\
+\midrule
+\multirow{4}{*}{\MUS} & D00 & 546 & 319 & 648 & 0,631 & 0,457 & 0,530 \\
+ & D10 & 215 & 249 & 326 & 0,463 & 0,397 & 0,428 \\
+ & D20 & 222 & 303 & 488 & 0,423 & 0,313 & 0,360 \\
+ & D40 & 35 & 83 & 802 & 0,297 & 0,042 & 0,073 \\
+\midrule
+\multirow{4}{*}{\textbf{\MMP}} & D00 & 662 & 415 & 532 & 0,615 & 0,554 & 0,583 \\
+ & D10 & 278 & 301 & 263 & 0,480 & 0,514 & 0,496 \\
+ & D20 & 379 & 247 & 331 & 0,605 & 0,534 & 0,567 \\
+ & D40 & 397 & 296 & 440 & 0,573 & 0,474 & 0,519 \\
+\midrule
+\multirow{4}{*}{\MRT} & D00 & 626 & 370 & 568 & 0,629 & 0,524 & 0,572 \\
+ & D10 & 198 & 169 & 343 & 0,540 & 0,366 & 0,436 \\
+ & D20 & 315 & 217 & 395 & 0,592 & 0,444 & 0,507 \\
+ & D40 & 341 & 285 & 496 & 0,545 & 0,407 & 0,466 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\linewidth]{figures/operationnel.pdf}
+\caption{Précision, rappel et $F_1$ opérationnels du modèle \MMP}
+\label{fig:operationnel}
+\end{figure}
+
+Le modèle \MMP obtient le meilleur $F_1$ et le meilleur rappel sur les quatre classes. Il n'a pas partout la meilleure précision~: celle de RT-DETR-L est plus élevée sur D00 (0,629 contre 0,615) et surtout sur D10 (0,540 contre 0,480), et celle de \MUS l'est sur D00 (0,631). Sur l'ensemble du test, le modèle retenu trouve 1~716 des 3~282 défauts annotés, soit 52~\%, et 58~\% de ses 2~975 boîtes sont correctes. Environ un défaut sur deux est donc manqué sur une image isolée, ce qui justifie que l'agent garde l'image d'origine sous les yeux.
+
+\subsection{Matrice de confusion}
+La figure~\ref{fig:confusion} croise les classes réelles et les classes prédites. La colonne «~Fond~» compte les défauts manqués, la ligne «~Fond~» les boîtes qui ne correspondent à aucune annotation. L'appariement se fait ici sans tenir compte de la classe et avec une IoU de 0,45~: les effectifs diffèrent donc légèrement de ceux du tableau~\ref{tab:operationnel}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.5\linewidth]{figures/confusion.pdf}
+\caption{Matrice de confusion du modèle \MMP sur le test (la teinte indique la part de chaque ligne)}
+\label{fig:confusion}
+\end{figure}
+
+Sur 3~282 défauts, 1~770 sont trouvés avec la bonne classe (53,9~\%), 68 sont trouvés avec une mauvaise classe (2,1~\%) et 1~444 sont manqués (44,0~\%). Le modèle confond peu les dégradations entre elles~; sa difficulté est de les distinguer de la chaussée. La confusion la plus fréquente concerne 31~zones de faïençage prises pour des fissures longitudinales, ce qui se comprend~: un faïençage naissant suit souvent la trace des roues. Les matrices des deux autres modèles (figure~\ref{fig:confusionautres}) ont la même structure, avec davantage de défauts manqués.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.86\linewidth]{figures/confusion_autres.pdf}
+\caption{Matrices de confusion des modèles \MUS et \MRT}
+\label{fig:confusionautres}
+\end{figure}
+
+\section{Généralisation}
+\label{sec:generalisation}
+
+\subsection{Résultats par pays}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/pays.pdf}
+\caption{mAP@50 par pays, y compris la Tchéquie absente de l'apprentissage}
+\label{fig:pays}
+\end{figure}
+
+La figure~\ref{fig:pays} illustre le problème posé en introduction. Le modèle \MUS obtient 42,7~\% sur son propre pays, 18,9~\% au Japon et 3,0~\% en Inde. Ajouter l'Inde et le Japon corrige cette chute sans nuire aux images américaines, dont le score monte à 50,0~\%. L'Inde reste le pays le plus difficile, avec 30,8~\%.
+
+Le tableau~\ref{tab:paysclasse} détaille ces scores pour le modèle retenu. La valeur de D10 en Inde, inférieure à 0,01, repose sur 34~boîtes de test et correspond à un échec complet~: au seuil d'évaluation, aucune n'est retrouvée. La valeur de D40 aux États-Unis repose sur 22~boîtes et n'est pas interprétable.
+
+\begin{table}[H]
+\centering
+\caption{AP@50 du modèle \MMP par pays et par classe}
+\label{tab:paysclasse}
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Pays} & \textbf{D00} & \textbf{D10} & \textbf{D20} & \textbf{D40} & \textbf{mAP@50} \\
+\midrule
+États-Unis & 0,694 & 0,544 & 0,594 & 0,167 & 0,500 \\
+Inde & 0,325 & 0,009 & 0,469 & 0,430 & 0,308 \\
+Japon & 0,426 & 0,339 & 0,610 & 0,622 & 0,499 \\
+\midrule
+Tchéquie (jamais vue) & 0,235 & 0,226 & 0,162 & 0,078 & 0,175 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Pays jamais vu}
+Sur les images tchèques, la mAP@50 du modèle retenu tombe à 0,175, soit un tiers de sa valeur sur le test. Trois pays ne suffisent donc pas à couvrir un quatrième. Le classement des modèles reste le même (tableau~\ref{tab:zeroshot}) et l'apport des données demeure visible, de 0,108 à 0,175, mais aucun des trois ne serait utilisable tel quel sur ce réseau. Avant un déploiement dans un nouveau pays, au Maroc par exemple, il faudrait annoter un échantillon local, mesurer l'écart et probablement réentraîner le modèle.
+
+\begin{table}[H]
+\centering
+\caption{Résultats sur la Tchéquie et sur le jeu Kaggle}
+\label{tab:zeroshot}
+\footnotesize\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lrrrrrr}
+\toprule
+ & \multicolumn{4}{c}{\textbf{Tchéquie (1~429 images)}} & \multicolumn{2}{c}{\textbf{Kaggle, D40 (100 images)}} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-7}
+\textbf{Modèle} & \textbf{mAP@50} & \textbf{mAP@50:95} & \textbf{Préc.} & \textbf{Rappel} & \textbf{AP@50} & \textbf{Rappel} \\
+\midrule
+\MUS & 0,108 & 0,037 & 0,206 & 0,164 & 0,001 & 0,051 \\
+\textbf{\MMP} & \textbf{0,175} & \textbf{0,059} & \textbf{0,303} & \textbf{0,262} & \textbf{0,375} & \textbf{0,343} \\
+\MRT & 0,149 & 0,046 & 0,248 & 0,224 & 0,297 & 0,308 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Photos d'une autre source}
+Sur les photos de Kaggle, l'AP@50 des nids-de-poule passe de 0,001 pour le modèle \MUS à 0,375 pour le modèle \MMP. La baisse par rapport au test (0,500) reste contenue malgré des cadrages très différents. Les nids-de-poule indiens et japonais, variés par leur taille et leur éclairage, expliquent vraisemblablement ce résultat.
+
+\section{Fausses alertes sur les routes saines}
+\label{sec:saines}
+La figure~\ref{fig:saines} présente les fausses alertes sur les 211~images saines du test et sur les 357~images saines de Tchéquie.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/saines.pdf}
+\caption{Fausses alertes sur les routes saines}
+\label{fig:saines}
+\end{figure}
+
+Sur le test, le modèle \MMP signale un défaut sur 18~images saines (8,5~\%), contre 22 (10,4~\%) pour RT-DETR-L et 25 (11,8~\%) pour \MUS. L'ordre est favorable au modèle retenu, mais les effectifs sont faibles~: quatre images séparent les deux premiers. L'intervalle de confiance à 95~\% (méthode de Wilson) va de 5,5 à 13,1~\% pour le premier et de 7,0 à 15,3~\% pour le deuxième. Ils se recouvrent largement, et la différence ne peut pas être considérée comme établie.
+
+En Tchéquie, l'ordre s'inverse~: le modèle retenu déclenche le plus de fausses alertes (42~images, 11,8~\%), devant \MUS (31~images, 8,7~\%) et RT-DETR-L (29~images, 8,1~\%). Ses fausses boîtes y sont surtout des faïençages, 22 sur~45. Un modèle plus sensible trouve davantage de défauts sur une route inconnue, mais s'y trompe aussi davantage.
+
+\section{Vitesse et taille}
+\label{sec:vitesse}
+Les mesures du tableau~\ref{tab:vitesse} portent sur 100~passages, image par image, après 20~passages de mise en route.
+
+\begin{table}[H]
+\centering
+\caption{Vitesse et ressources sur Tesla T4 (une image à la fois)}
+\label{tab:vitesse}
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Modèle} & \textbf{Médiane} & \textbf{95\textsuperscript{e} centile} & \textbf{Images/s} & \textbf{VRAM} & \textbf{Poids} \\
+\midrule
+\MUS & 25,14~ms & 25,59~ms & 39,8 & 266,8~Mo & 38,64~Mo \\
+\MMP & 25,21~ms & 26,01~ms & 39,7 & 266,8~Mo & 38,64~Mo \\
+\MRT & 42,97~ms & 47,97~ms & 23,3 & 358,2~Mo & 63,16~Mo \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Les deux YOLO11m ont la même architecture et la même vitesse, à la variation de mesure près. RT-DETR-L est 1,7~fois plus lent et occupe un tiers de mémoire en plus. Les trois modèles respectent l'objectif de 50~ms. Ces temps ont été mesurés sur une image noire~: celle-ci ne contient aucun objet, si bien que le tri des boîtes redondantes de YOLO11m n'a presque rien à faire. Sur une image chargée en défauts, l'écart entre les deux architectures pourrait être un peu plus faible.
+
+\section{Choix du modèle final}
+\label{sec:choix}
+Le tableau~\ref{tab:score} applique l'équation~(\ref{eq:score}). Aucune latence ne dépasse 50~ms~: le terme de pénalité est nul pour les trois modèles.
+
+\begin{table}[H]
+\centering
+\caption{Application de la règle de choix}
+\label{tab:score}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Modèle} & \textbf{mAP@50:95} & \textbf{Rappel D40} & \textbf{Pénalité} & \textbf{Score} \\
+\midrule
+\MUS & 0,1547 & 0,0418 & 0 & 0,1631 \\
+\textbf{\MMP} & \textbf{0,2651} & \textbf{0,4743} & 0 & \textbf{0,3600} \\
+\MRT & 0,2137 & 0,4074 & 0 & 0,2952 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.74\linewidth]{figures/compromis.pdf}
+\caption{Compromis entre précision des boîtes et latence (la surface des points suit le nombre de paramètres)}
+\label{fig:compromis}
+\end{figure}
+
+Le modèle \MMP est retenu. Le choix ne dépend pas des poids de la règle~: ce modèle devance RT-DETR-L à la fois sur la mAP@50:95, sur le rappel des nids-de-poule et sur la vitesse, si bien que tout poids positif conduirait à la même décision (figure~\ref{fig:compromis}).
+
+\section{Analyse des erreurs}
+\label{sec:erreurs}
+Un module d'analyse extrait automatiquement les erreurs les plus marquées du modèle retenu sur le test, avec au plus une erreur par image~: cinq défauts manqués, cinq fausses détections et cinq confusions de classe. Le tableau~\ref{tab:erreurs} réunit deux de ces cas et les motifs que les mesures font apparaître.
+
+\begin{table}[H]
+\centering
+\caption{Principaux cas et motifs d'erreur du modèle retenu}
+\label{tab:erreurs}
+\small
+\begin{tabular}{P{3.8cm}P{5.3cm}P{5.2cm}}
+\toprule
+\textbf{Cas ou motif} & \textbf{Constat} & \textbf{Explication probable} \\
+\midrule
+Orientation ambiguë & Une fissure annotée D00 est prédite D10 avec 78~\% de confiance et une IoU de 95,5~\% & Boîte presque parfaite~: l'étiquette d'origine est discutable \\
+Nids-de-poule regroupés & Quatre nids-de-poule sombres dans une ombre, prédits comme un seul faïençage & Contraste faible, défauts plats et rapprochés \\
+Nids-de-poule manqués & 440 des 837 ne sont pas retrouvés & Objets petits, lointains ou peu contrastés \\
+Faïençage allongé & 31 zones D20 prédites D00 & Début de faïençage le long de la trace des roues \\
+Fissures transversales en Inde & Aucune des 34 n'est retrouvée au seuil d'évaluation & Classe presque absente des images indiennes \\
+Boîtes sans annotation & 1~137 boîtes ne correspondent à aucune annotation & Joints, réparations, ombres~; une partie peut correspondre à des défauts non annotés \\
+Route saine en Tchéquie & 22 fausses détections de faïençage & Texture de revêtement jamais rencontrée \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le premier cas rappelle que les annotations ne sont pas parfaites. Une fissure en biais peut raisonnablement recevoir l'une ou l'autre étiquette, et le modèle est alors compté deux fois en faute~: une fausse détection pour la classe prédite et un défaut manqué pour la classe annotée.
+
+Les deux principales sources d'erreur, défauts manqués et boîtes sans annotation, appellent des réglages opposés~: baisser les seuils réduit la première et aggrave la seconde. C'est la raison d'être des trois niveaux de sensibilité de l'application (section~\ref{sec:sensibilite}).
+
+\section{Discussion et limites}
+\label{sec:limites}
+Les résultats répondent aux deux questions posées. Le contenu du corpus a l'effet le plus fort, et YOLO11m l'emporte sur RT-DETR-L à données égales. Plusieurs limites encadrent ces conclusions.
+
+\textbf{L'effet des données mélange trois changements.} Entre le premier et le deuxième modèle, le nombre de pays, le nombre d'images (de 2~460 à 7~371) et la présence de routes saines changent en même temps. L'étude établit le gain global, pas la part de chacun de ces facteurs. Un modèle entraîné sur 7~371 images d'un même pays permettrait de les séparer.
+
+\textbf{Les deux architectures n'ont pas eu un entraînement identique.} RT-DETR-L a été entraîné avec des lots deux fois plus petits et un taux d'apprentissage dix fois plus faible, conformément à l'usage pour ce type de modèle, mais sans recherche des meilleurs réglages. Un entraînement plus long ou des lots plus grands pourraient réduire l'écart.
+
+\textbf{Un seul entraînement par modèle.} Chaque modèle a été entraîné une fois, avec la même graine. L'écart de 22~points entre les données est trop large pour s'expliquer par le hasard. Celui de 6,6~points entre les architectures mériterait d'être confirmé par plusieurs répétitions.
+
+\textbf{Le regroupement ne repère que les images presque identiques.} Deux photos de la même rue, prises à quelques mètres d'écart, ont des empreintes différentes et peuvent se trouver dans deux ensembles. Les informations publiées avec le jeu ne permettent pas de regrouper les images par parcours. La Tchéquie, isolée par construction, n'est pas concernée par ce risque.
+
+\textbf{La résolution n'a pas été étudiée.} Les images sont traitées à 640~pixels. Une résolution supérieure aiderait probablement pour les fissures fines, au prix d'un temps de calcul plus long~; la configuration est prête, mais n'a pas été entraînée.
+
+
+\section*{Conclusion du chapitre}
+Le modèle YOLO11m entraîné sur trois pays obtient une mAP@50 de 0,526, retrouve 47,4~\% des nids-de-poule au seuil d'utilisation et répond en 25~ms. Sa principale faiblesse est la généralisation à un pays inconnu, où sa mAP@50 tombe à 0,175. Le chapitre suivant décrit l'application qui met ce modèle entre les mains d'un agent.

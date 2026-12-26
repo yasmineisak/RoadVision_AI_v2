@@ -888,6 +888,7 @@
 
       const vid = el("resultVideo");
       vid.src = data.video_url;
+      vid.load();
       el("videoMetaLine").textContent = `${data.file_name} · ${data.model_label} · ${data.avg_ms.toFixed(0)} ms/frame`;
 
       renderVerdict("videoVerdict", data.verdict);

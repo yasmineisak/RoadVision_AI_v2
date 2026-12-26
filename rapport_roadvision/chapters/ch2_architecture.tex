@@ -1,0 +1,147 @@
+\chapter{Architecture du système}
+\label{ch:architecture}
+
+\section*{Introduction du chapitre}
+Ce chapitre décrit l'organisation générale de RoadVision AI, les échanges entre ses parties, le rôle de chaque module et les technologies utilisées. Il se termine par les principes de conception qui expliquent ces choix.
+
+\section{Vue d'ensemble}
+Le système comprend deux chaînes qui partagent les mêmes définitions de classes et le même code de détection. La \emph{chaîne d'étude} part des images annotées et aboutit à un modèle évalué. La \emph{chaîne d'inspection} charge ce modèle et l'applique aux photos et aux vidéos de l'utilisateur. La figure~\ref{fig:architecture} montre les deux chaînes et leur point de contact~: le modèle retenu, livré avec ses seuils de décision et ses mesures.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  node distance=0.55cm and 0.55cm, font=\footnotesize,
+  b/.style={draw=reqblue,rounded corners=2pt,align=center,minimum height=1.05cm,text width=2.45cm,fill=white},
+  d/.style={draw=reqblue,align=center,minimum height=1.05cm,text width=2.45cm,fill=reqblue!10},
+  k/.style={draw=reqblue,thick,rounded corners=2pt,align=center,minimum height=1.05cm,text width=5.6cm,fill=reqblue!18},
+  a/.style={-{Latex[length=2mm]},reqblue,thick}]
+\node[d] (rdd) {Images annotées RDD2022};
+\node[b,right=of rdd] (prep) {Préparation et découpage};
+\node[b,right=of prep] (train) {Entraînement des trois modèles};
+\node[b,right=of train] (eval) {Évaluation et choix};
+\node[d,below=0.75cm of prep] (ext) {Tchéquie et jeu externe};
+\node[k,below=2.6cm of train.south west,anchor=north,xshift=-0.3cm] (mod) {\textbf{Modèle retenu}\\ poids, seuils par classe, mesures};
+\node[b,below=1.1cm of mod.south west,anchor=north,xshift=0.1cm] (det) {Détection image par image};
+\node[d,left=of det] (in) {Photo, vidéo};
+\node[b,right=of det] (post) {Suivi, indice, verdict};
+\node[b,right=of post] (ui) {Interface et validation};
+\node[d,below=0.6cm of ui] (rap) {Rapports PDF, HTML, CSV, JSON};
+\draw[a] (rdd)--(prep); \draw[a] (prep)--(train); \draw[a] (train)--(eval);
+\draw[a] (ext.east) -| ([xshift=-0.4cm]eval.south);
+\draw[a] ([xshift=0.4cm]eval.south) |- (mod.east);
+\draw[a] (mod.south -| det)--(det.north);
+\draw[a] (in)--(det); \draw[a] (det)--(post); \draw[a] (post)--(ui); \draw[a] (ui)--(rap);
+\begin{scope}[on background layer]
+\node[draw=reqgray,dashed,rounded corners,fit=(rdd)(eval)(ext),inner sep=7pt,label={[reqgray]above:\textbf{Chaîne d'étude}}] {};
+\node[draw=reqgray,dashed,rounded corners,fit=(in)(ui)(rap),inner sep=7pt,label={[reqgray]below:\textbf{Chaîne d'inspection}}] {};
+\end{scope}
+\end{tikzpicture}
+\caption{Architecture générale de RoadVision AI}
+\label{fig:architecture}
+\end{figure}
+
+La séparation des deux chaînes a une raison pratique. L'entraînement demande un processeur graphique et plusieurs heures de calcul, réalisés sur Google Colab. L'inspection doit fonctionner sur un ordinateur ordinaire, sans connexion à un service distant~: l'application n'écoute que sur la machine locale et les images inspectées n'en sortent pas.
+
+\section{Chaîne d'étude}
+La chaîne d'étude enchaîne quatre traitements. Chacun lit un résultat figé par le précédent et n'y revient pas.
+
+\begin{enumerate}
+  \item \textbf{Préparation.} Les annotations sont lues, contrôlées et converties au format du détecteur. Les images presque identiques sont regroupées, puis les groupes sont répartis entre apprentissage, validation et test. Un manifeste conserve les effectifs, la graine aléatoire et les étiquettes ignorées.
+  \item \textbf{Entraînement.} Chaque modèle est entraîné avec une configuration écrite, sur les mêmes ensembles. Les points de reprise sont copiés régulièrement sur un stockage distant, ce qui permet de reprendre après une coupure de la session.
+  \item \textbf{Évaluation.} Un même programme règle les seuils sur la validation, puis mesure tous les modèles sur le test, sur les images tchèques et sur le jeu externe.
+  \item \textbf{Choix.} Une règle de score fixée à l'avance classe les modèles. Tous les chiffres de résultats sont écrits dans un seul fichier, d'où proviennent les tableaux et les figures du chapitre~\ref{ch:experimentation}.
+\end{enumerate}
+
+\section{Chaîne d'inspection}
+L'utilisateur dépose une photo ou une vidéo dans l'interface web. Le service vérifie la taille et le type du fichier, puis le transmet au module de détection. Pour une photo, les boîtes trouvées sont complétées par leur position sur la voie, l'action conseillée et l'indice de l'image. Pour une vidéo, un module de suivi relie d'abord les détections d'une image à l'autre et ne garde qu'une fiche par défaut. L'interface affiche le résultat, recueille la décision de l'agent sur chaque défaut, puis demande au service de produire le rapport.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\footnotesize,
+  b/.style={draw=reqblue,rounded corners=2pt,align=center,minimum height=0.95cm,text width=3.6cm,fill=white},
+  a/.style={-{Latex[length=2mm]},reqblue,thick}, l/.style={font=\scriptsize,reqgray,align=center}]
+\node[b,fill=reqblue!10] (nav) at (0,0) {\textbf{Navigateur}\\ Photo, Vidéo, Guide, Réglages};
+\node[b] (srv) at (6.1,0) {\textbf{Service web}\\ contrôle des fichiers, routes};
+\node[b] (det) at (11.6,1.5) {\textbf{Détecteur}\\ modèle et seuils};
+\node[b] (vid) at (11.6,0) {\textbf{Vidéo}\\ suivi et position};
+\node[b] (rep) at (11.6,-1.5) {\textbf{Rapports}\\ PDF, HTML, CSV, JSON};
+\node[b,fill=reqblue!10] (loc) at (0,-1.9) {\textbf{Historique local}\\ 50 validations au plus};
+\draw[a] ([yshift=0.18cm]nav.east)--node[l,above]{fichier, réglages}([yshift=0.18cm]srv.west);
+\draw[a] ([yshift=-0.18cm]srv.west)--node[l,below]{défauts, images}([yshift=-0.18cm]nav.east);
+\draw[a,<->] (srv.east)-- ++(0.5,0) |- (det.west);
+\draw[a,<->] (srv.east)--(vid.west);
+\draw[a,<->] (srv.east)-- ++(0.5,0) |- (rep.west);
+\draw[a,<->] (vid.north)--(det.south);
+\draw[a,<->] (nav.south)--node[l,right]{décisions de l'agent}(loc.north);
+\end{tikzpicture}
+\caption{Échanges entre l'interface, le service et les modules d'inspection}
+\label{fig:inspection}
+\end{figure}
+
+\section{Rôle des modules}
+Le tableau~\ref{tab:modules} décrit les modules du système par leur fonction. Les modules de classes, de contrôle des entrées et de détection servent aux deux chaînes, ce qui garantit que l'application interprète les images comme le programme d'évaluation.
+
+\begin{table}[H]
+\centering
+\caption{Modules du système et responsabilités}
+\label{tab:modules}
+\small
+\begin{tabular}{P{3.6cm}P{10.8cm}}
+\toprule
+\textbf{Module} & \textbf{Responsabilité} \\
+\midrule
+Définition des classes & Liste unique des quatre classes, noms, couleurs, poids de gravité, délais et actions \\
+Contrats de données & Structures non modifiables pour une détection, le résultat d'une image et le résultat d'une vidéo \\
+Contrôle des entrées & Formats et tailles acceptés, lecture des images, gestion des noms de fichiers accentués \\
+Préparation des données & Lecture des annotations, regroupement, découpage, manifeste \\
+Mesures & IoU, appariement, précision, rappel, matrice de confusion, fausses alertes, calibration \\
+Détecteur & Chargement d'un modèle, vérification de ses quatre classes, application des seuils, indice de l'image \\
+Vidéo & Lecture par pas, suivi, fiche par défaut, images de preuve, vidéo annotée \\
+Lecture et contrôle des coordonnées, interpolation le long du parcours \\
+Rapports & Production des documents PDF, HTML, CSV et JSON \\
+Service web & Routes, limites de taille, gestion des sessions et nettoyage des fichiers temporaires \\
+Interface & Affichage, comparaison avant/après, validation, historique \\
+Ligne de commande & Inspection d'un fichier sans interface, export du modèle au format ONNX \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Technologies utilisées}
+Le tableau~\ref{tab:techno} présente les outils et la raison de leur présence.
+
+\begin{table}[H]
+\centering
+\caption{Technologies utilisées}
+\label{tab:techno}
+\small
+\begin{tabular}{P{3.8cm}P{4.6cm}P{5.8cm}}
+\toprule
+\textbf{Outil} & \textbf{Usage dans le projet} & \textbf{Raison du choix} \\
+\midrule
+Python & Langage de l'ensemble du système & Écosystème de vision et d'apprentissage \\
+PyTorch~\cite{paszke2019pytorch} & Calcul et entraînement & Base des deux familles de modèles \\
+Ultralytics~\cite{jocher2024yolo11} & YOLO11m et RT-DETR-L & Même interface pour les deux modèles, donc même boucle d'entraînement et d'évaluation \\
+OpenCV, Pillow, NumPy & Images, vidéos, empreintes & Lecture et écriture des formats courants \\
+ByteTrack~\cite{zhang2022bytetrack} & Suivi des défauts dans la vidéo & Utilise aussi les détections de faible confiance, sans réseau supplémentaire \\
+FastAPI~\cite{fastapi} & Service web local & Contrôle des entrées et documentation automatique des routes \\
+JavaScript sans bibliothèque & Interface web & Aucune étape de construction, page servie telle quelle \\
+Google Colab & Entraînement et mesures & Accès à un processeur graphique Tesla T4 \\
+Pytest, GitHub Actions & Tests et intégration continue & Vérification à chaque modification du dépôt \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Principes de conception}
+\label{sec:principes}
+Quatre principes ont guidé l'architecture.
+
+\textbf{Une seule source pour chaque information.} Les classes, les seuils et les résultats sont définis à un seul endroit. L'interface lit le tableau des mesures produit par l'évaluation au lieu d'afficher des chiffres recopiés.
+
+\textbf{Un modèle identifié à la fois.} Combiner plusieurs modèles sans le signaler empêche de savoir lequel a produit une boîte. L'application charge un seul modèle, indique son nom et utilise ses propres seuils.
+
+\textbf{Un refus plutôt qu'un résultat douteux.} Le détecteur rejette un fichier de poids qui ne contient pas exactement les quatre classes attendues.
+
+\textbf{Des données d'origine jamais modifiées.} La préparation écrit ses résultats dans un espace séparé, et un résultat de détection ne peut plus être modifié après sa création. Les décisions de l'agent s'ajoutent au résultat sans l'effacer.
+
+\section*{Conclusion du chapitre}
+Le système sépare l'étude, qui produit un modèle mesuré, de l'inspection, qui l'utilise. Le chapitre suivant détaille les méthodes appliquées dans chacune des deux chaînes.

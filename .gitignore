@@ -40,3 +40,16 @@ results/figures/
 .idea/
 .DS_Store
 Thumbs.db
+
+# LaTeX build artifacts
+rapport_roadvision/*.aux
+rapport_roadvision/*.bbl
+rapport_roadvision/*.blg
+rapport_roadvision/*.fdb_latexmk
+rapport_roadvision/*.fls
+rapport_roadvision/*.lof
+rapport_roadvision/*.log
+rapport_roadvision/*.lot
+rapport_roadvision/*.out
+rapport_roadvision/*.synctex.gz
+rapport_roadvision/*.toc
